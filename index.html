@@ -46,6 +46,8 @@ button small{display:block;color:#a9b8de;font-weight:400;font-size:11px;margin-t
 .rrow{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
 .goal{background:#141e40;border:1px solid #2a3a6a;border-radius:10px;padding:8px 10px;margin:6px 0}
 .miles div{font-size:12px;color:#93a3cc;padding:2px 0}.miles .done{color:#5fd4b0}
+#pickbar{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 10px);z-index:15;gap:8px;align-items:center;background:rgba(14,22,48,.95);border:1px solid #4a6ad0;border-radius:14px;padding:8px 10px;max-width:86vw;box-shadow:0 6px 24px rgba(0,0,0,.5)}#pickbar span{font-size:13px;color:#dfe7f5;padding:0 4px}
+body.picking #bar{display:none}
 #rotate{display:none;position:fixed;inset:0;background:#070b1a;z-index:50;align-items:center;justify-content:center;flex-direction:column;gap:16px;text-align:center;padding:30px;font-size:16px}
 #rotate .rp{font-size:54px;animation:rot 2s ease-in-out infinite}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
@@ -60,6 +62,7 @@ button small{display:block;color:#a9b8de;font-weight:400;font-size:11px;margin-t
 <div id="hud"></div>
 <div id="toast"></div>
 <div id="bar"><button id="btnHome">🛰️ Station</button><button id="btnCenter">◎ Center</button></div>
+<div id="pickbar"></div>
 <div id="panel"><button class="close" id="pclose">✕</button><div id="pbody"></div></div>
 <div id="rotate"><div class="rp">📱</div><div>Outpost plays best in landscape.<br>Turn your device sideways.</div><button onclick="document.body.classList.add('anyway')">Play anyway</button></div>
 <script>
@@ -99,16 +102,17 @@ const BUILD={
  farm:{name:'Greenhouse Farm',terr:'plain',cost:{metal:15,water:10},draw:1,prod:{food:2},hab:.5},
  dome:{name:'Habitat Dome',terr:'plain',cost:{metal:30,water:15,crystal:5},draw:2,hab:1},
  lab:{name:'Survey Lab',terr:'plain',cost:{metal:40,crystal:15},draw:2,range:60,unlock:10},
- fusion:{name:'Fusion Reactor',terr:'plain',cost:{metal:60,crystal:30},unlock:25}
+ fusion:{name:'Fusion Reactor',terr:'plain',cost:{metal:400,crystal:150,water:100},unlock:25}
 };
 const SOLAR=[0,4,7,11];
 const UPG={solar:{2:{metal:25,crystal:3},3:{metal:50,crystal:10}},dome:{2:{metal:80,crystal:30,food:20}}};
-const MILES=[{pop:10,txt:'Trade Hubs, Survey Lab, Solar Field Lv3'},{pop:25,txt:'Fusion Reactor (+25% output on its world)'},{pop:50,txt:'Mass Drivers: supply shuttles carry 2× more'},{pop:100,txt:'Arcology: upgrade domes to house 20'},{pop:200,txt:'Terraform Engine: terraforming costs half'}];
+const MILES=[{pop:10,txt:'Trade Hubs, Survey Lab, Solar Field Lv3'},{pop:25,txt:'Fusion Reactor (unlimited power, +25% output on its world)'},{pop:50,txt:'Mass Drivers: supply shuttles carry 2× more'},{pop:100,txt:'Arcology: upgrade domes to house 20'},{pop:200,txt:'Terraform Engine: terraforming costs half'}];
 const COLONY={metal:40,water:15};
-const ROUTE_RANGE=240,SHUTTLE_SPEED=20,LANE_SPEED=45;
+const ROUTE_RANGE=180,SHUTTLE_SPEED=20,LANE_SPEED=45;
 const CAP=[0,20,40,70,110,160];
 const LANE_NEW={metal:60,crystal:10};
 const laneUpCost=lv=>({metal:60*lv,crystal:15*lv});
+const HUBNAMES=['Waypoint','Crossroads','Beacon','Harbor','Junction','Relay','Anchor','Lantern','Meridian','Keystone'];
 const NAMES=['Vesta','Kora','Thule','Aster','Nyx','Halo','Juno','Rhea','Tarn','Echo','Lumen','Sable','Orin','Pax','Wren','Cyra','Dune','Mira','Zephyr','Io','Calla','Brin','Solace','Varo','Eris'];
 
 const HEX=[];for(let q=-2;q<=2;q++)for(let r=Math.max(-2,-q-2);r<=Math.min(2,-q+2);r++)HEX.push([q,r]);
@@ -147,9 +151,13 @@ function buildStars(){S.stars=[];const r=rnd(S.seed+999),groups=[];
  for(const g of groups){let x,y;if(g.some(p=>p.id===0)){x=0;y=88}else{x=g.reduce((a,p)=>a+p.x,0)/g.length;y=g.reduce((a,p)=>a+p.y,0)/g.length;if(g.length===1){const a=r()*6.28;x+=Math.cos(a)*58;y+=Math.sin(a)*58}}
   for(let it=0;it<30;it++){if(!S.planets.some(p=>Math.hypot(p.x-x,p.y-y)<40)&&Math.hypot(x,y)>45)break;const a=r()*6.28;x+=Math.cos(a)*14;y+=Math.sin(a)*14}
   const si=addStar(r,x,y);if(g.some(p=>p.id===0)){S.stars[si].c=0;S.stars[si].size=20}g.forEach(p=>p.star=si)}}
-function newGame(){S={v:3,seed:(Math.random()*1e9)|0,gen:0,maxGen:0,range:170,probeLv:1,station:{metal:80,water:30,crystal:10,food:0},planets:[],stars:[],routes:[],lanes:[],missions:[],peak:0,savedAt:0,beltsV:1};genPlanets(600)}
+function newGame(){S={v:3,seed:(Math.random()*1e9)|0,gen:0,maxGen:0,range:170,probeLv:1,station:{metal:80,water:30,crystal:10,food:0},planets:[],stars:[],hubs:[],routes:[],lanes:[],missions:[],peak:0,savedAt:0,beltsV:1};genPlanets(600)}
 function migrate(){S.planets.forEach(p=>{if(p.trait===undefined)p.trait=pickTrait(rnd(S.seed+p.id*101));if(p.var===undefined){const r=rnd(S.seed+p.id*7+3);p.var=(r()*3)|0;p.tilt=(r()-.5)*.8;p.ring=r()<(p.type==='moon'?.55:.22);p.moon=r()<.25}});
  if(!S.stars||!S.stars.length)buildStars();
+ S.hubs=S.hubs||[];S.planets.forEach(p=>{if(!p.hub)return;delete p.hub;const id='H'+S.hubs.length;let x=p.x+30,y=p.y-30;for(let k=0;k<16;k++){const a=k*.785+.3,d=34+(k>>3)*16,tx=p.x+Math.cos(a)*d,ty=p.y+Math.sin(a)*d;if(!S.stars.some(st=>Math.hypot(st.x-tx,st.y-ty)<st.size+22)&&!S.planets.some(q=>Math.hypot(q.x-tx,q.y-ty)<q.size+14)&&Math.hypot(tx,ty)>40){x=tx;y=ty;break}}
+  S.hubs.push({id,name:HUBNAMES[S.hubs.length%HUBNAMES.length]+' Hub',x,y,stock:{metal:0,water:0,crystal:0,food:0}});
+  for(const L of S.lanes){if(L.from===p.id){L.from=id;if(!S.routes.some(r=>r.from===p.id&&r.to===id&&r.res===L.res))S.routes.push({from:p.id,to:id,res:L.res,last:0,q:[]})}
+   if(L.to===p.id){L.to=id;if(!S.routes.some(r=>r.from===id&&r.to===p.id&&r.res===L.res))S.routes.push({from:id,to:p.id,res:L.res,last:0,q:[]})}}});
  if(!S.beltsV){S.beltsV=1;const r=rnd(S.seed+4242);let n=0;for(let t=0;t<200&&n<2;t++){const a=r()*6.283,d=110+r()*90,x=Math.cos(a)*d,y=Math.sin(a)*d;if(freeSpot(x,y)){addPlanet(r,x,y,'belt',nearestStar(x,y));n++}}}S.routes=S.routes||[];S.routes.forEach(r=>{r.q=r.q||[]});S.lanes=S.lanes||[];S.missions=S.missions||[];S.missions.forEach(m=>{m.sx=m.sx||0;m.sy=m.sy||0})}
 function loadLocal(){for(const k of['outpost3','outpost2']){try{const d=localStorage.getItem(k);if(d)return JSON.parse(d)}catch(e){}}return null}
 S=loadLocal();if(!S){newGame();S.fresh=true}migrate();
@@ -177,18 +185,22 @@ const has=n=>S.peak>=n;
 const can=(st,c)=>Object.entries(c).every(([k,v])=>st[k]>=v);
 const pay=(st,c)=>{for(const[k,v]of Object.entries(c))st[k]-=v};
 const costStr=c=>Object.entries(c).map(([k,v])=>RES[k]+v).join(' ');
-const nid=s=>s==='S'?'S':+s;
-const stockOf=id=>id==='S'?S.station:S.planets[id].stock;
-const nodeName=id=>id==='S'?'Station':S.planets[id].name;
-const nodePos=id=>id==='S'?{x:0,y:0}:S.planets[id];
+const isHubId=id=>typeof id==='string'&&id[0]==='H';
+const hubOf=id=>S.hubs.find(h=>h.id===id);
+const nid=s=>s==='S'||isHubId(s)?s:+s;
+const stockOf=id=>id==='S'?S.station:isHubId(id)?hubOf(id).stock:S.planets[id].stock;
+const nodeName=id=>id==='S'?'Station':isHubId(id)?hubOf(id).name:S.planets[id].name;
+const nodePos=id=>id==='S'?{x:0,y:0}:isHubId(id)?hubOf(id):S.planets[id];
+const isDepot=id=>id==='S'||isHubId(id);
+const sectorR=id=>id==='S'?S.range:HUBRANGE();
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function hab(p){if(p.type==='belt')return 0;const n=TYPES[p.type].need;let need=0,have=0;for(const k in n){need+=n[k];have+=Math.min(p.tf[k],n[k])}return need?have/need:1}
 const greenCount=ex=>S.planets.filter(q=>q.colony&&q!==ex&&hab(q)>=1).length;
 function tfCost(p,k){const L=p.tf[k],m=(1+.35*greenCount(p))*(has(200)?.5:1);
  const c0=k==='heat'?{crystal:3+3*L,metal:10+8*L}:k==='air'?{crystal:2+2*L,water:8+6*L}:{water:15+12*L},c={},mm=m*(p.trait==='mild'?.6:1);for(const x in c0)c[x]=Math.max(1,Math.round(c0[x]*mm));return c}
-const bpower=(k,lv)=>k==='hub'?3:k==='solar'?SOLAR[lv]:k==='fusion'?8:0;
+const bpower=(k,lv)=>k==='hub'?3:k==='solar'?SOLAR[lv]:0;
 const bcap=(k,lv)=>k==='hub'?2:k==='dome'?(lv>=2?20:8):0;
-function power(p){let sup=p.trait==='geo'?5:0,draw=0;for(const t of p.tiles)if(t.b){sup+=bpower(t.b,t.lv)*(t.b==='solar'&&p.type==='moon'?1.5:1);draw+=BUILD[t.b].draw||0}return{sup:Math.round(sup),draw}}
+function power(p){if(hasFusion(p)){let draw=0;for(const t of p.tiles)if(t.b)draw+=BUILD[t.b].draw||0;return{sup:Infinity,draw}}let sup=p.trait==='geo'?5:0,draw=0;for(const t of p.tiles)if(t.b){sup+=bpower(t.b,t.lv)*(t.b==='solar'&&p.type==='moon'?1.5:1);draw+=BUILD[t.b].draw||0}return{sup:Math.round(sup),draw}}
 function netTypes(){return new Set(S.planets.filter(p=>p.colony).map(p=>p.type))}
 const netBonus=()=>Math.min(.25,Math.max(0,netTypes().size-1)*.05);
 const ruinsBonus=()=>S.planets.filter(p=>p.colony&&p.trait==='ruins').length*.1;
@@ -199,16 +211,24 @@ function prodOf(p,i){const t=p.tiles[i],pw=power(p),eff=pw.draw?Math.min(1,pw.su
 function foodBal(p){let prod=0;p.tiles.forEach((t,i)=>{if(t.b&&BUILD[t.b].prod&&BUILD[t.b].prod.food)prod+=BUILD[t.b].prod.food*prodOf(p,i)});
  const eat=p.pop*EAT;let exp=0;for(const r of S.routes)if(r.from===p.id&&r.res==='food')exp+=rate();for(const L of S.lanes)if(L.from===p.id&&L.res==='food')exp+=CAP[L.lv]*3000/(2*laneTrip(L));
  return{prod,eat,exp,net:prod-eat-exp}}
+function defOf(p){if(!p.colony)return null;if(p.hungry||foodBal(p).net<-1e-6)return'food';const pw=power(p);if(pw.draw>pw.sup)return'power';return null}
+function updDefs(){for(const p of S.planets)p.def=defOf(p)}
+function canShuttle(a,b){if(a===b)return'That is the same place';const d=dist(nodePos(a),nodePos(b));
+ if(isDepot(a)&&isDepot(b))return'Hubs connect with freighters, not shuttles';
+ if(!isDepot(b)&&!S.planets[b].colony)return'Only colonies can receive supplies';
+ if(isDepot(a))return d<=sectorR(a)?'':`${nodeName(b)} is outside ${nodeName(a)}'s sector`;
+ if(isDepot(b))return d<=sectorR(b)?'':`${nodeName(a)} is outside ${nodeName(b)}'s sector`;
+ return d<=ROUTE_RANGE?'':'Too far for shuttles. Place a Trade Hub whose sector covers both worlds'}
+function coverage(x,y,r){const ps=S.planets.filter(p=>Math.hypot(p.x-x,p.y-y)<=r);return{all:ps.length,col:ps.filter(p=>p.colony).length}}
 function bonusList(p){const a=[];a.push(SPEC[p.type].txt+' ('+TYPES[p.type].name+')');if(p.trait)a.push('✦ '+TRAITS[p.trait].name+': '+TRAITS[p.trait].txt);if(hasFusion(p))a.push('Fusion +25%');const n=netBonus(),r=ruinsBonus();if(n)a.push('Network +'+Math.round(n*100)+'%');if(r)a.push('Ruins +'+Math.round(r*100)+'%');return a}
 const sgn=n=>(n>=0?'+':'')+(Math.round(n*10)/10);
 const popCap=p=>p.tiles.reduce((a,t)=>a+(t.b?bcap(t.b,t.lv):0),0);
 const adjDomes=(p,i)=>NB[i].filter(j=>p.tiles[j].b==='dome').length;
 const totalPop=()=>S.planets.reduce((a,p)=>a+p.pop,0);
 const rate=()=>has(50)?6:3;
-const isHub=id=>id==='S'||!!S.planets[id].hub;
-const HUBRANGE=()=>200+(S.probeLv-1)*40;
-const hubCost=()=>{const m=Math.pow(1.5,S.planets.filter(p=>p.hub).length);return{metal:Math.round(150*m),crystal:Math.round(40*m),water:Math.round(40*m)}};
-function sites(){return[{id:'S',x:0,y:0,r:S.range,st:S.station,name:'Station'},...S.planets.filter(p=>p.hub).map(p=>({id:p.id,x:p.x,y:p.y,r:HUBRANGE(),st:p.stock,name:p.name+' Hub'}))]}
+const HUBRANGE=()=>240+(S.probeLv-1)*40;
+const hubCost=()=>{const m=Math.pow(1.5,S.hubs.length);return{metal:Math.round(150*m),crystal:Math.round(40*m),water:Math.round(40*m)}};
+function sites(){return[{id:'S',x:0,y:0,r:S.range,st:S.station,name:'Station'},...S.hubs.map(h=>({id:h.id,x:h.x,y:h.y,r:HUBRANGE(),st:h.stock,name:h.name}))]}
 function siteFor(p){let best=null,bd=1e9;for(const s of sites()){const d=dist(s,p);if(d<=s.r&&d<bd){bd=d;best=s}}return best}
 const probeCost=(s,p)=>({metal:Math.round(4+dist(s,p)/50)});
 const probeTime=(s,p)=>(1.5+dist(s,p)/35)*1000;
@@ -216,7 +236,7 @@ const colonyTime=(s,p)=>(2+dist(s,p)/22)*1000;
 const routeTrip=r=>dist(nodePos(r.from),nodePos(r.to))/SHUTTLE_SPEED*1000;
 const laneTrip=L=>2000+dist(nodePos(L.from),nodePos(L.to))/LANE_SPEED*1000;
 const probeUpCost=()=>({metal:40*S.probeLv,crystal:8*S.probeLv});
-function bdesc(k,lv,p,i){const B=BUILD[k],a=[];if(B.prod)for(const r in B.prod)a.push('+'+B.prod[r]+RES[r]);const pw=bpower(k,lv);if(pw)a.push('+'+pw+'⚡');if(B.draw)a.push('uses '+B.draw+'⚡');const c=bcap(k,lv);if(c)a.push('houses '+c+' 👥');if(B.range)a.push('+'+B.range+' probe range');if(k==='fusion')a.push('+25% output on this world');if(k==='farm')a.push('feeds 8 👥');
+function bdesc(k,lv,p,i){const B=BUILD[k],a=[];if(B.prod)for(const r in B.prod)a.push('+'+B.prod[r]+RES[r]);const pw=bpower(k,lv);if(pw)a.push('+'+pw+'⚡');if(B.draw)a.push('uses '+B.draw+'⚡');const c=bcap(k,lv);if(c)a.push('houses '+c+' 👥');if(B.range)a.push('+'+B.range+' probe range');if(k==='fusion')a.push('unlimited ⚡ · +25% output on this world');if(k==='farm')a.push('feeds 8 👥');
  let s=a.join(' · ');if(p&&B.prod){const n=Math.min(2,adjDomes(p,i));if(n)s+=' · dome bonus +'+n*50+'%'}return s}
 
 // ================= ICONS =================
@@ -318,17 +338,19 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{pts.
 function pinchInfo(){const[a,b]=[...pts.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,z:cam.z,camx:cam.x,camy:cam.y}}
 cv.addEventListener('wheel',e=>{e.preventDefault();cam.z=Math.max(.3,Math.min(4,cam.z*(e.deltaY<0?1.1:.9)))},{passive:false});
 const toScreen=(x,y)=>[(x-cam.x)*cam.z+W/2,(y-cam.y)*cam.z+H/2];
+function nodeAt(wx,wy){if(Math.hypot(wx,wy)<30/Math.min(cam.z,1.4))return'S';
+ for(const h of S.hubs)if(Math.hypot(h.x-wx,h.y-wy)<24/Math.min(cam.z,1.4))return h.id;
+ let best=null,bd=1e9;for(const p of S.planets){const d=Math.hypot(p.x-wx,p.y-wy);if(d<p.size+22/cam.z&&d<bd){bd=d;best=p.id}}return best}
 function tap(sx,sy){const wx=(sx-W/2)/cam.z+cam.x,wy=(sy-H/2)/cam.z+cam.y;
- if(Math.hypot(wx,wy)<30/Math.min(cam.z,1.4)){openStation();return}
- let best=null,bd=1e9;for(const p of S.planets){const d=Math.hypot(p.x-wx,p.y-wy);if(d<p.size+22/cam.z&&d<bd){bd=d;best=p}}
- if(best)openPlanet(best);else if(view)closeP()}
+ if(pick){handlePick(wx,wy);return}
+ const n=nodeAt(wx,wy);if(n==='S')openStation();else if(isHubId(n))openHub(n);else if(n!==null)openPlanet(S.planets[n]);else if(view)closeP()}
 function focus(x,y){const el=$('panel');if(W>H)camT={x:x+el.offsetWidth/2/cam.z,y};else camT={x,y:y+el.offsetHeight/2/cam.z}}
 
 // ================= PANEL =================
 // The panel is rebuilt only when you act. Live numbers update in place, so taps never get lost mid-press.
 let view=null,selTile=null,routeDraft=null,laneDraft=null;
 function render(){if(!view)return;const sc=[...document.querySelectorAll('#pbody .opts')].map(e=>e.scrollTop),ps=$('panel').scrollTop;
- $('pbody').innerHTML=view.kind==='station'?stationHTML():planetHTML(S.planets[view.id]);
+ $('pbody').innerHTML=view.kind==='station'?stationHTML():view.kind==='hub'?hubPanelHTML(hubOf(view.id)):planetHTML(S.planets[view.id]);
  document.querySelectorAll('#pbody .opts').forEach((e,i)=>{if(sc[i])e.scrollTop=sc[i]});$('panel').scrollTop=ps}
 function liveUpdate(){
  document.querySelectorAll('[data-res]').forEach(e=>{e.textContent=RES[e.dataset.res]+' '+fmt(stockOf(nid(e.dataset.node))[e.dataset.res])});
@@ -340,13 +362,14 @@ function liveUpdate(){
 function need(node,cost,off){return `data-node="${node}" data-need='${JSON.stringify(cost)}' ${off?'data-off="1"':''} ${off||!can(stockOf(node),cost)?'disabled':''}`}
 function openPlanet(p){const keep=view&&view.kind==='planet'&&view.id===p.id;view={kind:'planet',id:p.id,tab:keep?view.tab:'build'};if(!keep)selTile=null;routeDraft=laneDraft=null;render();$('panel').classList.add('open');focus(p.x,p.y)}
 function openStation(){view={kind:'station'};routeDraft=laneDraft=null;render();$('panel').classList.add('open');focus(0,0)}
+function openHub(id){const h=hubOf(id);view={kind:'hub',id};routeDraft=laneDraft=null;render();$('panel').classList.add('open');focus(h.x,h.y)}
 function closeP(){$('panel').classList.remove('open');view=null;selTile=null;routeDraft=laneDraft=null}
 $('pclose').onclick=closeP;$('btnHome').onclick=openStation;$('btnCenter').onclick=()=>{camT={x:0,y:0}};
 const cur=()=>S.planets[view.id];
 function chips(node){return Object.keys(RES).map(k=>`<span class="chip" data-node="${node}" data-res="${k}">${RES[k]} ${fmt(stockOf(node)[k])}</span>`).join('')}
 function progress(m){const k=Math.min(1,(Date.now()-m.t0)/m.dur);return `<div class="prog" data-mission="${m.pid}"><i style="width:${k*100}%"></i></div><div class="sub">${Math.max(0,Math.ceil((m.t0+m.dur-Date.now())/1000))}s remaining</div>`}
 function countDep(p){const d={ore:0,ice:0,crystal:0};p.tiles.forEach(t=>{if(d[t.terr]!==undefined)d[t.terr]++});return d}
-function resButtons(kind,sel){return Object.keys(RES).map(k=>`<button class="${sel===k?'on':''}" onclick="draft('${kind}','${k}')">${RES[k]}</button>`).join('')}
+function resButtons(kind,sel,off){return Object.keys(RES).map(k=>`<button ${off?'disabled':''} onclick="draft('${kind}','${k}')">${RES[k]}</button>`).join('')}
 
 function planetHTML(p){const T=TYPES[p.type],m=S.missions.find(m=>m.pid===p.id);
  if(!p.surveyed){if(m)return `<h2>Unknown world</h2><div class="sub">Probe en route…</div>${progress(m)}`;
@@ -359,20 +382,20 @@ function planetHTML(p){const T=TYPES[p.type],m=S.missions.find(m=>m.pid===p.id);
   const st=siteFor(p)||sites()[0];
   return `${info}<button style="margin-top:12px" ${need(st.id,COLONY)} onclick="colonize(${p.id})">🛸 Launch colony ship <small>${costStr(COLONY)} from ${st.name} · ${Math.round(colonyTime(st,p)/1000)}s flight</small></button><div class="hint">Lands a Colony Hub with starter supplies (🔩25 💧10 💎3 🌾5).</div>`}
  const pw=power(p),h=Math.round(hab(p)*100),eff=pw.draw?Math.min(1,pw.sup/pw.draw):1;
- let s=`<div class="ph"><img src="${spriteURL(p)}"><h2>${p.name}${p.hub?' 🛰️':''}</h2><span class="sub">${T.name} · ${p.type==='belt'?'mining outpost':h+'% habitable'} · 👥 <span data-pop="${p.id}">${p.pop}/${popCap(p)}</span></span></div><div class="chips">${chips(p.id)}<span class="chip ${pw.draw>pw.sup?'warn':''}">⚡ ${pw.draw}/${pw.sup}</span></div>`;
+ let s=`<div class="ph"><img src="${spriteURL(p)}"><h2>${p.name}</h2><span class="sub">${T.name} · ${p.type==='belt'?'mining outpost':h+'% habitable'} · 👥 <span data-pop="${p.id}">${p.pop}/${popCap(p)}</span></span></div><div class="chips">${chips(p.id)}<span class="chip ${pw.draw>pw.sup?'warn':''}">⚡ ${pw.draw}/${pw.sup}</span></div>`;
  const fb=foodBal(p);s=s.replace('</span></div><div class="chips">','</span></div><div class="sub" style="margin:2px 0 0">✨ '+bonusList(p).join(' · ')+'</div><div class="chips">');
+ s=s.replace('<span class="chip '+(pw.draw>pw.sup?'warn':'')+'">⚡ '+pw.draw+'/'+pw.sup,'<span class="chip '+(pw.draw>pw.sup?'warn':'')+'">⚡ '+pw.draw+'/'+(pw.sup===Infinity?'∞':pw.sup));
  s=s.replace('<span class="chip '+(pw.draw>pw.sup?'warn':'')+'">⚡','<span class="chip '+(fb.net<0?'warn':'')+'">🌾 '+sgn(fb.net)+'/cycle</span><span class="chip '+(pw.draw>pw.sup?'warn':'')+'">⚡');
  if(fb.net<0)s+=`<div class="warnbox">⚠ Food deficit: ${sgn(fb.prod)} grown, −${Math.round(fb.eat*10)/10} eaten${fb.exp?`, −${Math.round(fb.exp*10)/10} exported`:''}. When the stock runs out, colonists leave for better-fed worlds. Build Greenhouse Farms or cut food exports.</div>`;
  if(eff<1)s+=`<div class="warnbox">⚠ Not enough power: buildings are running at ${Math.round(eff*100)}%. Build or upgrade Solar Fields.</div>`;
- s+=`<div class="tabs">${[['build','Build'],['terra','Terraform'],['supply','Supply'],['hub','Trade Hub']].map(([k,l])=>`<button class="${view.tab===k?'on':''}" onclick="setTab('${k}')">${l}</button>`).join('')}</div>`;
+ s+=`<div class="tabs">${[['build','Build'],['terra','Terraform'],['supply','Supply']].map(([k,l])=>`<button class="${view.tab===k?'on':''}" onclick="setTab('${k}')">${l}</button>`).join('')}</div>`;
  if(view.tab==='build')s+=`<div class="bw"><svg class="hexes" viewBox="-92 -86 184 172">${hexSVG(p)}</svg><div class="opts">${tileOpts(p)}</div></div>`;
  else if(view.tab==='terra'&&p.type==='belt')s+=`<div class="hint">Asteroid clusters can't be terraformed. They're compact mining outposts: the Hub's 2 colonists run everything, mines produce double, and the Hub's recycler feeds them, so no farms are needed.</div>`;
  else if(view.tab==='terra'){const g=greenCount(p);
   s+=Object.entries(LEVERS).map(([k,L])=>{const lv=p.tf[k],nd=T.need[k],c=tfCost(p,k);
    return `<div class="row"><div>${L} <small>${nd===0?'not needed here':lv>=nd?'✓ done':'needs level '+nd}</small><div class="lv">${[0,1,2].map(i=>`<i class="${i<lv?'on':''} ${i<nd?'need':''}"></i>`).join('')}</div></div><button ${need(p.id,c,lv>=3)} onclick="terra('${k}')">${lv>=3?'Max':'+ '+costStr(c)}</button></div>`}).join('');
   s+=`<div class="hint">Farms need 50% habitable and Domes need 100%. Costs come from this world's stock, so ship in what's missing.${g?` Costs are ${Math.round(g*35)}% higher because you already have ${g} habitable world${g>1?'s':''}.`:''}</div>`}
- else if(view.tab==='supply')s+=supplyHTML(p.id);
- else s+=hubHTML(p);
+ else s+=supplyHTML(p.id);
  return s}
 
 const HS=20,SQ3=Math.sqrt(3);
@@ -398,32 +421,32 @@ function tileOpts(p){if(selTile===null)return `<div class="hint"><b>Tap a hex to
   s+=`<button class="bopt" ${need(p.id,B.cost,why)} onclick="build('${k}')"><svg viewBox="-14 -14 28 28" width="38" height="38" style="flex:none">${icon(k,1)}</svg><span><b>${B.name}</b><small>${why||costStr(B.cost)}</small><small>${bdesc(k,1)}</small></span></button>`}
  return s}
 function supplyHTML(id){const out=S.routes.map((r,i)=>({r,i})).filter(o=>o.r.from===id),inc=S.routes.filter(r=>r.to===id);
- let s=`<div class="sub">Supply shuttles launch up to ${rate()} every cycle but only reach ${ROUTE_RANGE} away. For long hauls, use Trade Hub freighters.</div>`;
+ let s='';if(!isDepot(id)){const secs=sites().filter(st=>dist(st,nodePos(id))<=st.r).map(st=>st.name);s+=`<div class="sub">${secs.length?'📡 Inside the sector of: <b>'+secs.join(', ')+'</b>':'📡 Not inside any hub sector. Place a Trade Hub nearby to link it up.'}</div>`}
+ s+=`<div class="sub">Shuttles carry up to ${rate()} per cycle: world to world within ${ROUTE_RANGE}, or between a hub and any colony inside its sector ring.</div>`;
  s+=out.map(({r,i})=>`<div class="row"><div>${RES[r.res]} → ${nodeName(r.to)} <small>${r.last?'shipping '+r.last+' per cycle':'waiting for stock'} · ${Math.round(routeTrip(r)/1000)}s trip</small></div><button class="ghost" onclick="delRoute(${i})">✕</button></div>`).join('')||'<div class="sub">No outgoing shuttle routes.</div>';
  if(inc.length)s+=`<div class="sub" style="margin-top:6px">Incoming: ${inc.map(r=>RES[r.res]+' from '+nodeName(r.from)).join(', ')}</div>`;
- const here=nodePos(id),dests=[...(id==='S'?[]:['S']),...S.planets.filter(q=>q.colony&&q.id!==id).map(q=>q.id)].map(d=>({d,km:dist(here,nodePos(d))})).sort((a,b)=>a.km-b.km);
- s+=`<div class="sub" style="margin-top:10px">New shuttle route: what to send?</div><div class="rrow">${resButtons('route',routeDraft)}</div>`;
- if(routeDraft)s+=dests.length?`<div class="sub">Send it where?</div><div class="rrow">${dests.map(({d,km})=>`<button ${km>ROUTE_RANGE?'disabled':''} onclick="addRoute('${d}')">${nodeName(d)}<small>${km>ROUTE_RANGE?'too far':Math.round(km/SHUTTLE_SPEED)+'s trip'}</small></button>`).join('')}</div>`:'<div class="sub">Colonize another world first.</div>';
+ s+=`<div class="sub" style="margin-top:10px">New shuttle route: pick the cargo, then tap the destination on the map.</div><div class="rrow">${resButtons('route')}</div>`;
  return s}
 function laneStatus(L){const left=Math.max(0,Math.ceil((L.t0+L.dur-Date.now())/1000));return L.ph==='out'?`Carrying ${RES[L.res]}${L.load}, arrives in ${left}s`:L.ph==='back'?`Returning empty, ${left}s`:`Docked, waiting for ${RES[L.res]}`}
 function lanesHTML(id){const mine=S.lanes.map((L,i)=>({L,i})).filter(o=>o.L.from===id);
  let s=`<h3>🚀 Freighters from ${nodeName(id)}</h3><div class="sub">Freighters fly between Trade Hubs at any distance. Each one fills its hold, delivers, flies back, and repeats.</div>`;
  s+=mine.map(({L,i})=>{const nx=L.lv+1,uc=nx<CAP.length?laneUpCost(L.lv):null;return `<div class="row"><div>${RES[L.res]} → ${nodeName(L.to)} <small>Hold ${CAP[L.lv]} · Lv${L.lv}</small><small data-lane="${i}">${laneStatus(L)}</small></div><div class="rbtns">${uc?`<button ${need(id,uc)} onclick="laneUpgrade(${i})">⬆ Hold ${CAP[nx]}<small>${costStr(uc)}</small></button>`:'<small>Max hold</small>'}<button class="ghost" onclick="delLane(${i})">✕</button></div></div>`}).join('')||'<div class="sub">No freighters yet.</div>';
- const dests=['S',...S.planets.filter(q=>q.hub).map(q=>q.id)].filter(d=>d!==id);
- s+=`<div class="sub" style="margin-top:8px">New freighter (${costStr(LANE_NEW)}, hold ${CAP[1]}): what cargo?</div><div class="rrow">${resButtons('lane',laneDraft)}</div>`;
- if(laneDraft)s+=dests.length?`<div class="sub">To which hub?</div><div class="rrow">${dests.map(d=>`<button ${need(id,LANE_NEW)} onclick="addLane('${d}')">${nodeName(d)}<small>${Math.round(laneTrip({from:id,to:d})/1000)}s each way</small></button>`).join('')}</div>`:'<div class="sub">Build a Trade Hub on another world first.</div>';
+ s+=S.hubs.length?`<div class="sub" style="margin-top:8px">New freighter (${costStr(LANE_NEW)}, hold ${CAP[1]}): pick the cargo, then tap the destination hub on the map.</div><div class="rrow">${resButtons('lane',null,!can(stockOf(id),LANE_NEW))}</div>`:'<div class="sub">Place a Trade Hub to start running freighters.</div>';
  return s}
-function hubHTML(p){
- if(p.hub)return `<div class="seltile"><svg viewBox="-14 -14 28 28" width="48" height="48">${HUBICON}</svg><div><b>${p.name} Trade Hub</b><div class="sub">Operational · probe range ${HUBRANGE()} · launch site</div></div></div>${lanesHTML(p.id)}`;
- const c=hubCost(),lock=!has(10);
- return `<div class="hint" style="margin-bottom:8px">A Trade Hub is a freight station in orbit around this world. Supply shuttles only reach ${ROUTE_RANGE}, so Trade Hubs are how materials cross the galaxy.<br><br>• Run <b>freighters</b> to the Station or any other Trade Hub, at any distance. You can upgrade each freighter's hold up to ${CAP[CAP.length-1]}.<br>• Its own probe range of ${HUBRANGE()}, plus a launch site for probes and colony ships<br><br>Each hub costs 50% more than the last.</div>
- <button class="wide" ${need(p.id,c,lock)} onclick="buildHub()">🛰️ Build Trade Hub <small>${lock?'Unlocks at 10 colonists':costStr(c)+" from this world's stock"}</small></button>`}
+function hubPanelHTML(h){const cov=coverage(h.x,h.y,HUBRANGE());
+ return `<div class="ph"><svg viewBox="-14 -14 28 28" width="30" height="30">${HUBICON}</svg><h2>${h.name}</h2><span class="sub">Trade Hub · sector range ${HUBRANGE()}</span></div><div class="chips">${chips(h.id)}</div>
+ <div class="sub">Its sector covers <b>${cov.col}</b> colonies and ${cov.all} worlds. Shuttles link the hub with any colony inside its gold ring, freighters link it to other hubs at any distance, and probes and colony ships launch from here using hub stock.</div>
+ <h3>🚚 Shuttles from ${h.name}</h3>${supplyHTML(h.id)}${lanesHTML(h.id)}
+ <div class="rrow" style="margin-top:12px"><button class="ghost" onclick="startPlace('${h.id}')">↔ Move this hub</button></div>`}
 function stationHTML(){const c=probeUpCost();
  return `<h2>🛰️ Outpost Station</h2><div class="sub">Home base and the first trade hub. Probes and colony ships launch from here using Station stock.</div><div class="chips">${chips('S')}</div>
  <div class="goal"><b data-tpop>👥 ${totalPop()}</b> colonists <small style="color:#93a3cc">(best: ${S.peak})</small><div class="miles">${MILES.map(m=>`<div class="${has(m.pop)?'done':''}">${has(m.pop)?'✓':'○'} ${m.pop}: ${m.txt}</div>`).join('')}</div></div>
  <div class="goal"><b>🌐 Colony network: +${Math.round((netBonus()+ruinsBonus())*100)}% output everywhere</b><div class="miles">${Object.keys(TYPES).map(k=>`<div class="${netTypes().has(k)?'done':''}">${netTypes().has(k)?'✓':'○'} ${TYPES[k].name} world settled · ${SPEC[k].txt} there</div>`).join('')}<div>Each new world type adds +5% (up to +25%). Each colonized ✦ Ancient Ruins world adds +10%.</div></div></div>
  <div class="row"><div>Probe range<small>${S.range} · level ${S.probeLv}</small></div><button ${need('S',c)} onclick="upProbe()">Upgrade ${costStr(c)}</button></div>
  <div class="row"><div>Salvage debris<small>Emergency scrap if you get stuck</small></div><button onclick="salvage()">+🔩3</button></div>
+ <h3>🛰️ Trade Hubs</h3><div class="sub">Place a hub anywhere inside an existing range ring. Its gold sector ring links every colony inside it, so position it to cover as many worlds as you can.</div>
+ ${S.hubs.map(h=>`<div class="row"><div>${h.name}<small>covers ${coverage(h.x,h.y,HUBRANGE()).col} colonies</small></div><button class="ghost" onclick="openHub('${h.id}')">Open</button></div>`).join('')}
+ <button class="wide" ${need('S',hubCost(),!has(10))} onclick="startPlace()">🛰️ Place a Trade Hub <small>${has(10)?costStr(hubCost())+' from Station · each hub costs 50% more':'Unlocks at 10 colonists'}</small></button>
  <h3>Shuttle routes from Station</h3>${supplyHTML('S')}
  ${lanesHTML('S')}
  <h3>Save</h3><div class="sub">${dbReady?'☁️ Cloud save is on. Progress is kept even if your browser clears storage.':'Saved on this device. Use Copy backup code now and then to keep a copy safe.'}</div>
@@ -442,15 +465,42 @@ function upgrade(){const p=cur(),t=p.tiles[selTile],c=UPG[t.b]&&UPG[t.b][t.lv+1]
 function demolish(){const p=cur(),t=p.tiles[selTile];if(BUILD[t.b].range)S.range-=BUILD[t.b].range;t.b=null;t.lv=0;after()}
 function terra(k){const p=cur(),c=tfCost(p,k);if(p.tf[k]>=3||!can(p.stock,c))return;pay(p.stock,c);p.tf[k]++;if(hab(p)>=1&&!p.greenNote){p.greenNote=1;toast(`🌍 ${p.name} is fully habitable! Domes can now be built.`)}pulse(p);after()}
 function setTab(t){view.tab=t;routeDraft=laneDraft=null;render()}
-function draft(kind,k){if(kind==='route')routeDraft=routeDraft===k?null:k;else laneDraft=laneDraft===k?null:k;render()}
 const here=()=>view.kind==='station'?'S':view.id;
-function addRoute(d){const to=nid(d),from=here();if(dist(nodePos(from),nodePos(to))>ROUTE_RANGE)return;
- if(!S.routes.some(r=>r.from===from&&r.to===to&&r.res===routeDraft))S.routes.push({from,to,res:routeDraft,last:0,q:[]});routeDraft=null;toast('🚚 Shuttle route created');after()}
+let pick=null;
+function backRef(){return view?{kind:view.kind,id:view.id,tab:view.tab}:null}
+function draft(kind,k){if(kind==='lane'&&!can(stockOf(here()),LANE_NEW))return;startPick({kind,from:here(),res:k,back:backRef()})}
+function startPick(o){pick=o;$('panel').classList.remove('open');if(o.from!==undefined){const n=nodePos(o.from);camT={x:n.x,y:n.y}}else if(o.x!==undefined)camT={x:o.x,y:o.y};document.body.classList.add('picking');showPickBar()}
+function endPick(){const p=pick;pick=null;document.body.classList.remove('picking');showPickBar();return p}
+function cancelPick(){const p=endPick();if(p)reopen(p.back)}
+function reopen(b){if(!b){view=null;return}if(b.kind==='station')openStation();else if(b.kind==='hub'&&hubOf(b.id))openHub(b.id);else if(b.kind==='planet'){openPlanet(S.planets[b.id]);view.tab=b.tab||'supply';render()}}
+function pickTargets(){if(!pick)return[];if(pick.kind==='lane')return['S',...S.hubs.map(h=>h.id)].filter(id=>id!==pick.from).map(id=>({id,why:''}));
+ return['S',...S.hubs.map(h=>h.id),...S.planets.filter(p=>p.colony).map(p=>p.id)].filter(id=>id!==pick.from).map(id=>({id,why:canShuttle(pick.from,id)}))}
+function placeCheck(x,y){const self=pick&&pick.move;
+ if(!sites().some(st=>st.id!==self&&Math.hypot(st.x-x,st.y-y)<=st.r))return{err:'Must be inside the Station\'s or another hub\'s range ring'};
+ if(Math.hypot(x,y)<120||S.hubs.some(h=>h.id!==self&&Math.hypot(h.x-x,h.y-y)<120))return{err:'Too close to another hub'};
+ if(S.planets.some(p=>Math.hypot(p.x-x,p.y-y)<p.size+12)||S.stars.some(st=>Math.hypot(st.x-x,st.y-y)<st.size+14))return{err:'Too close to a planet or star'};
+ return coverage(x,y,HUBRANGE())}
+function startPlace(move){const h=move&&hubOf(move);startPick({kind:'place',move:move||null,x:h?h.x:undefined,y:h?h.y:undefined,back:backRef()})}
+function showPickBar(){const b=$('pickbar');if(!pick){b.style.display='none';return}b.style.display='flex';
+ if(pick.kind==='place'){const v=pick.x!==undefined?placeCheck(pick.x,pick.y):null,c=hubCost(),ok=v&&!v.err&&(pick.move||can(S.station,c));
+  b.innerHTML=`<span>${!v?'Tap the map where the Trade Hub should go':v.err?'⚠ '+v.err:`Sector covers <b>${v.col}</b> colonies · ${v.all} worlds`}</span><button ${ok?'':'disabled'} onclick="confirmPlace()">${pick.move?'Move here':'Build here'}${pick.move?'':`<small>${costStr(c)} from Station</small>`}</button><button class="ghost" onclick="cancelPick()">Cancel</button>`}
+ else b.innerHTML=`<span>${pick.kind==='route'?`Tap a glowing destination for ${RES[pick.res]} from ${nodeName(pick.from)}`:`Tap a glowing hub for the ${RES[pick.res]} freighter from ${nodeName(pick.from)}`}</span><button class="ghost" onclick="cancelPick()">Cancel</button>`}
+function handlePick(wx,wy){
+ if(pick.kind==='place'){pick.x=wx;pick.y=wy;showPickBar();return}
+ const n=nodeAt(wx,wy);if(n===null)return;const t=pickTargets().find(o=>o.id===n);
+ if(!t){toast(n===pick.from?'Pick a different destination':pick.kind==='lane'?'Freighters only fly between hubs and the Station':'Pick a colony, hub or the Station');return}
+ if(t.why){toast(t.why);return}
+ const p=endPick();
+ if(p.kind==='route'){if(!S.routes.some(r=>r.from===p.from&&r.to===n&&r.res===p.res))S.routes.push({from:p.from,to:n,res:p.res,last:0,q:[]});toast(`🚚 ${RES[p.res]} shuttle route: ${nodeName(p.from)} → ${nodeName(n)}`)}
+ else{const st=stockOf(p.from);if(can(st,LANE_NEW)){pay(st,LANE_NEW);S.lanes.push({from:p.from,to:n,res:p.res,lv:1,ph:'idle',t0:0,dur:0,load:0});toast(`🚀 Freighter launched: ${nodeName(p.from)} → ${nodeName(n)}`)}}
+ S.fresh=false;hud();save();reopen(p.back)}
+function confirmPlace(){const v=placeCheck(pick.x,pick.y);if(v.err)return;const p=pick;
+ if(p.move){const h=hubOf(p.move);h.x=p.x;h.y=p.y;endPick();checkExpand();toast('🛰️ '+h.name+' moved');S.fresh=false;save();openHub(h.id);return}
+ const c=hubCost();if(!can(S.station,c))return;pay(S.station,c);const id='H'+(S.hubs.reduce((m,h)=>Math.max(m,+h.id.slice(1)+1),0));
+ const h={id,name:HUBNAMES[S.hubs.length%HUBNAMES.length]+' Hub',x:p.x,y:p.y,stock:{metal:0,water:0,crystal:0,food:0}};S.hubs.push(h);endPick();checkExpand();toast('🛰️ '+h.name+' is online!');pulse(h);S.fresh=false;hud();save();openHub(id)}
 function delRoute(i){const r=S.routes[i];for(const q of r.q)stockOf(r.to)[r.res]+=q.n;S.routes.splice(i,1);after()}
-function addLane(d){const to=nid(d),from=here(),st=stockOf(from);if(!can(st,LANE_NEW))return;pay(st,LANE_NEW);S.lanes.push({from,to,res:laneDraft,lv:1,ph:'idle',t0:0,dur:0,load:0});laneDraft=null;toast('🚀 Freighter launched');after()}
 function laneUpgrade(i){const L=S.lanes[i],c=laneUpCost(L.lv),st=stockOf(L.from);if(L.lv>=CAP.length-1||!can(st,c))return;pay(st,c);L.lv++;toast(`🚀 Freighter hold upgraded to ${CAP[L.lv]}`);after()}
 function delLane(i){const L=S.lanes[i];if(L.ph==='out')stockOf(L.to)[L.res]+=L.load;S.lanes.splice(i,1);after()}
-function buildHub(){const p=cur(),c=hubCost();if(p.hub||!has(10)||!can(p.stock,c))return;pay(p.stock,c);p.hub=true;checkExpand();toast('🛰️ Trade Hub online above '+p.name+'!');pulse(p);after()}
 function upProbe(){const c=probeUpCost();if(!can(S.station,c))return;pay(S.station,c);S.probeLv++;S.range+=80;checkExpand();toast('📡 Probe range extended');after()}
 function salvage(){S.station.metal+=3;hud();save();liveUpdate()}
 function newGalaxy(){if(confirm('Start a new galaxy? This erases your progress.')){newGame();S.fresh=false;SPR.clear();SPRURL.clear();save();flushDb();closeP();hud()}}
@@ -459,7 +509,7 @@ function exportSave(){const code=btoa(unescape(encodeURIComponent(JSON.stringify
 function importSave(){const code=prompt('Paste your backup code:');if(!code)return;try{const d=JSON.parse(decodeURIComponent(escape(atob(code.trim()))));if(!d.planets)throw 0;S=d;S.fresh=false;migrate();SPR.clear();SPRURL.clear();save();flushDb();closeP();hud();toast('✅ Backup restored')}catch(e){toast('That backup code did not work')}}
 function reach(){return Math.max(...sites().map(s=>Math.hypot(s.x,s.y)+s.r))}
 function checkExpand(){let g=0;while(reach()>S.maxGen-250&&g++<20)genPlanets(S.maxGen+400)}
-function after(){S.fresh=false;hud();save();render()}
+function after(){S.fresh=false;updDefs();hud();save();render()}
 function toast(m){const t=$('toast');t.textContent=m;t.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.opacity=0,2600)}
 function hud(){$('hud').innerHTML=`<span class="lbl">STATION</span>${chips('S')}<span class="chip" data-tpop>👥 ${totalPop()}</span>`}
 let lastErr=0;function oops(e){console.error(e);if(Date.now()-lastErr>15000){lastErr=Date.now();toast('Recovered from a hiccup. Your progress is saved.')}}
@@ -476,7 +526,7 @@ function tick(){
    if(!p.hungryNote||Date.now()-p.hungryNote>20000){p.hungryNote=Date.now();toast(`🌾 Food shortage on ${p.name}: colonists are leaving${dest?' for '+dest.name:''}`)}}}
   if(p.pop>cap)p.pop=cap}
  const before=S.peak;S.peak=Math.max(S.peak,totalPop());let unlocked=false;for(const m of MILES)if(before<m.pop&&S.peak>=m.pop){toast('🎉 Unlocked: '+m.txt);unlocked=true}
- hud();save();if(unlocked)render();else liveUpdate()}
+ updDefs();hud();save();if(unlocked)render();else liveUpdate()}
 function laneStep(L,now){for(let g=0;g<6;g++){
  if(L.ph==='idle'){const st=stockOf(L.from),n=Math.min(CAP[L.lv],Math.floor(st[L.res]));if(n<1)return;st[L.res]-=n;L.load=n;L.ph='out';L.t0=now;L.dur=laneTrip(L)}
  else if(now>=L.t0+L.dur){if(L.ph==='out'){stockOf(L.to)[L.res]+=L.load;L.load=0;L.ph='back'}else L.ph='idle';L.t0+=L.dur}
@@ -505,6 +555,25 @@ function drawSun(st,t){const[x,y]=toScreen(st.x,st.y),r=st.size*Math.max(.55,cam
  cx.save();cx.translate(x,y);cx.rotate(t*.04+st.id);cx.fillStyle=`rgba(${c.glow},.07)`;for(let i=0;i<10;i++){cx.rotate(Math.PI/5);cx.beginPath();cx.moveTo(-r*.25,0);cx.lineTo(0,r*(3+(i%3)));cx.lineTo(r*.25,0);cx.fill()}cx.restore();
  const pulse=1+Math.sin(t*1.5+st.id)*.03;g=cx.createRadialGradient(x-r*.2,y-r*.2,0,x,y,r*pulse);g.addColorStop(0,'#ffffff');g.addColorStop(.55,c.core);g.addColorStop(1,`rgb(${c.glow})`);cx.fillStyle=g;cx.beginPath();cx.arc(x,y,r*pulse,0,7);cx.fill();
  if(cam.z>.75){cx.fillStyle=`rgba(${c.glow},.75)`;cx.font='italic 11px system-ui';cx.textAlign='center';cx.textBaseline='top';cx.fillText(st.name,x,y+r+5)}}
+function drawHub(h,t){const[x,y]=toScreen(h.x,h.y),s=8*Math.max(.6,cam.z);if(x<-60||y<-60||x>W+60||y>H+60)return;cx.save();cx.translate(x,y);
+ let g=cx.createRadialGradient(0,0,0,0,0,s*3.5);g.addColorStop(0,'rgba(255,216,107,.3)');g.addColorStop(1,'rgba(255,216,107,0)');cx.fillStyle=g;cx.beginPath();cx.arc(0,0,s*3.5,0,7);cx.fill();
+ cx.fillStyle='#8f9bb8';cx.fillRect(-s*2.6,-s*.07,s*5.2,s*.14);
+ for(const d of[-1,1]){const x0=d>0?s*1.3:-s*2.6;cx.fillStyle='#1f4f99';cx.fillRect(x0,-s*.55,s*1.3,s*1.1);cx.strokeStyle='#8fb8ff';cx.lineWidth=.6;cx.strokeRect(x0,-s*.55,s*1.3,s*1.1)}
+ cx.rotate(t*.5);cx.strokeStyle='#ffd86b';cx.lineWidth=s*.28;cx.beginPath();cx.arc(0,0,s*.95,0,7);cx.stroke();
+ cx.strokeStyle='#b89a50';cx.lineWidth=s*.1;for(let i=0;i<3;i++){cx.rotate(Math.PI*2/3);cx.beginPath();cx.moveTo(s*.35,0);cx.lineTo(s*.85,0);cx.stroke()}
+ for(let i=0;i<6;i++){cx.rotate(Math.PI/3);cx.fillStyle=Math.sin(t*4+i)>.3?'#fff3c0':'#7a6630';cx.fillRect(s*.88,-s*.06,s*.14,s*.12)}cx.restore();
+ g=cx.createRadialGradient(x-s*.1,y-s*.1,0,x,y,s*.42);g.addColorStop(0,'#fff');g.addColorStop(1,'#d0a84a');cx.fillStyle=g;cx.beginPath();cx.arc(x,y,s*.4,0,7);cx.fill();
+ if(cam.z>.6){cx.fillStyle='#ffe2a0';cx.font='600 11px system-ui';cx.textAlign='center';cx.textBaseline='top';cx.fillText(h.name,x,y+s*1.5)}}
+function drawPick(t){if(!pick)return;const pulse=.5+.5*Math.sin(t*5);
+ if(pick.kind==='place'){if(pick.x===undefined)return;const v=placeCheck(pick.x,pick.y),[x,y]=toScreen(pick.x,pick.y),R=HUBRANGE()*cam.z,col=v.err?'255,90,90':'255,216,107';
+  cx.fillStyle=`rgba(${col},.06)`;cx.beginPath();cx.arc(x,y,R,0,7);cx.fill();cx.strokeStyle=`rgba(${col},.8)`;cx.lineWidth=2;cx.setLineDash([8,6]);cx.stroke();cx.setLineDash([]);
+  if(!v.err)for(const p of S.planets)if(Math.hypot(p.x-pick.x,p.y-pick.y)<=HUBRANGE()){const[px,py]=toScreen(p.x,p.y);cx.strokeStyle=p.colony?`rgba(127,240,204,${.5+.5*pulse})`:'rgba(255,255,255,.3)';cx.lineWidth=2;cx.beginPath();cx.arc(px,py,p.size*cam.z+6,0,7);cx.stroke()}
+  cx.globalAlpha=.85;drawHub({x:pick.x,y:pick.y,name:''},t);cx.globalAlpha=1;return}
+ const src=nodePos(pick.from),[sx,sy]=toScreen(src.x,src.y);
+ if(pick.kind==='route'){const R=(isDepot(pick.from)?sectorR(pick.from):ROUTE_RANGE)*cam.z;cx.strokeStyle='rgba(127,240,204,.35)';cx.lineWidth=1.5;cx.setLineDash([5,6]);cx.beginPath();cx.arc(sx,sy,R,0,7);cx.stroke();cx.setLineDash([])}
+ cx.strokeStyle='rgba(255,216,107,.9)';cx.lineWidth=2.5;cx.beginPath();cx.arc(sx,sy,18*Math.max(.7,cam.z),0,7);cx.stroke();
+ for(const o of pickTargets()){const n=nodePos(o.id),[x,y]=toScreen(n.x,n.y),r=(isDepot(o.id)?16:S.planets[o.id].size*cam.z)+7;
+  if(o.why){cx.strokeStyle='rgba(255,90,90,.25)';cx.lineWidth=1}else{cx.strokeStyle=`rgba(127,240,204,${.45+.55*pulse})`;cx.lineWidth=3}cx.beginPath();cx.arc(x,y,r+(o.why?0:pulse*3),0,7);cx.stroke()}}
 function drawShip(x,y,ang,kind,col){cx.save();cx.translate(x,y);cx.rotate(ang);
  cx.fillStyle=`rgba(${col},.35)`;cx.beginPath();cx.moveTo(-6,0);cx.lineTo(-17-Math.random()*4,-2.5);cx.lineTo(-17-Math.random()*4,2.5);cx.fill();
  cx.fillStyle=kind==='probe'?'#dffaf1':'#fff3cf';cx.beginPath();if(kind==='probe'){cx.moveTo(7,0);cx.lineTo(-5,-4);cx.lineTo(-3,0);cx.lineTo(-5,4)}else{cx.moveTo(9,0);cx.lineTo(2,-5);cx.lineTo(-7,-5);cx.lineTo(-7,5);cx.lineTo(2,5)}cx.fill();cx.restore()}
@@ -554,13 +623,13 @@ function draw(){const t=performance.now()/1000,now=Date.now();cx.setTransform(DP
   const spr=planetSprite(p);if(p.type==='belt'){cx.save();cx.translate(px,py);cx.rotate(Math.sin(t*.15+p.id)*.15);cx.drawImage(spr,-r*2,-r*2,r*4,r*4);cx.restore()}else cx.drawImage(spr,px-r*2,py-r*2,r*4,r*4);
   if(p.moon){const a=t*.35+p.id,mr=Math.max(1.8,r*.2),mx=px+Math.cos(a)*r*1.9,my=py+Math.sin(a)*r*1.9*.55;const mg=cx.createRadialGradient(mx-mr*.4,my-mr*.4,0,mx,my,mr);mg.addColorStop(0,'#e4e4ec');mg.addColorStop(1,'#5a5a68');cx.fillStyle=mg;cx.beginPath();cx.arc(mx,my,mr,0,7);cx.fill()}
   if(p.colony){const lights=p.tiles.filter(x=>x.b).length;cx.fillStyle='#ffd86b';for(let k=0;k<Math.min(9,lights);k++){const a=k*2.4,rr=r*.55*((k%3)/3+.3);cx.globalAlpha=.6+.4*Math.sin(t*2+k);cx.beginPath();cx.arc(px+Math.cos(a)*rr+r*.15,py+Math.sin(a)*rr+r*.15,1.3,0,7);cx.fill()}cx.globalAlpha=1}
-  if(p.hub){const a=t*.4,o=r+14*Math.max(.7,cam.z),hx=px+Math.cos(a)*o,hy=py+Math.sin(a)*o,s=5.5*Math.max(.7,cam.z);
-   cx.strokeStyle='rgba(255,216,107,.18)';cx.lineWidth=1;cx.beginPath();cx.arc(px,py,o,0,7);cx.stroke();
-   cx.fillStyle='#1f4f99';cx.fillRect(hx-s*2.6,hy-s*.6,s*1.4,s*1.2);cx.fillRect(hx+s*1.2,hy-s*.6,s*1.4,s*1.2);cx.fillStyle='#cfd8ea';cx.fillRect(hx-s*1.2,hy-s*.12,s*2.4,s*.24);
-   cx.strokeStyle='#ffd86b';cx.lineWidth=s*.35;cx.beginPath();cx.arc(hx,hy,s*.85,0,7);cx.stroke();cx.fillStyle='#fff';cx.beginPath();cx.arc(hx,hy,s*.35,0,7);cx.fill()}
-  if(cam.z>.7){cx.fillStyle=p.colony?'#ffffff':'#c9d6f5';cx.font=(p.colony?'600 ':'')+'12px system-ui';cx.textAlign='center';cx.textBaseline='top';cx.fillText((p.trait?'✦ ':'')+p.name+(p.colony&&p.pop?'  👥'+p.pop:'')+(p.hungry?' 🌾!':''),px,py+r+(p.hub?24*Math.max(.7,cam.z):6))}
+  if(cam.z>.7){cx.fillStyle=p.colony?'#ffffff':'#c9d6f5';cx.font=(p.colony?'600 ':'')+'12px system-ui';cx.textAlign='center';cx.textBaseline='top';const lbl=(p.trait?'✦ ':'')+p.name+(p.colony&&p.pop?'  👥'+p.pop:''),ly=py+r+6;cx.fillText(lbl,px,ly);
+   if(p.def){const w=cx.measureText(lbl).width;cx.globalAlpha=.35+.65*(Math.sin(t*6)>0?1:.3);cx.fillStyle='#ff4d4d';cx.beginPath();cx.arc(px-w/2-8,ly+7,3.6,0,7);cx.fill();cx.globalAlpha=1}}
+  else if(p.def){cx.globalAlpha=.35+.65*(Math.sin(t*6)>0?1:.3);cx.fillStyle='#ff4d4d';cx.beginPath();cx.arc(px+r*.9,py-r*.9,3.5,0,7);cx.fill();cx.globalAlpha=1}
   if(view&&view.kind==='planet'&&view.id===p.id){cx.strokeStyle='rgba(255,255,255,.7)';cx.lineWidth=1.5;cx.setLineDash([4,4]);cx.beginPath();cx.arc(px,py,r+9,t%6.28,t%6.28+5);cx.stroke();cx.setLineDash([])}}
  drawStation(ox,oy,t);
+ for(const h of S.hubs)drawHub(h,t);
+ drawPick(t);
  for(let i=pulses.length-1;i>=0;i--){const q=pulses[i];q.t+=.02;const[px,py]=toScreen(q.x,q.y);cx.strokeStyle=`rgba(95,212,176,${1-q.t})`;cx.lineWidth=2;cx.beginPath();cx.arc(px,py,(10+q.t*50)*cam.z,0,7);cx.stroke();if(q.t>=1)pulses.splice(i,1)}}
 function frame(){requestAnimationFrame(frame);try{draw()}catch(e){oops(e)}}
 hud();requestAnimationFrame(frame);
