@@ -79,11 +79,14 @@ const TYPES={
  ocean:{name:'Ocean',base:'#2f6fb0',need:{heat:1,air:1,water:0},dep:{ore:1,ice:2,crystal:1}},
  moon:{name:'Gas Moon',base:'#9a7ab8',need:{heat:2,air:3,water:1},dep:{ore:2,ice:1,crystal:2}}
 };
+const SPEC={rocky:{b:'mine',txt:'Mines +50%'},icy:{b:'well',txt:'Ice Wells +50%'},desert:{b:'drill',txt:'Crystal Drills +50%'},ocean:{b:'farm',txt:'Farms +50%'},moon:{b:'solar',txt:'Solar power +50%'}};
+const TRAITS={fertile:{name:'Fertile Soil',txt:'Farms +50%'},veins:{name:'Rich Veins',txt:'Mines & Drills +50%'},geo:{name:'Geothermal Vents',txt:'+5⚡ free power'},ruins:{name:'Ancient Ruins',txt:'Once colonized, every colony gets +10% output'},mild:{name:'Mild Climate',txt:'Terraforming 40% cheaper here'}};
+const EAT=.25;
 const TERR={ore:'#5e4f40',ice:'#b9dcf0',crystal:'#4a3470'};
 const TERRNAME={plain:'Open ground',ore:'Ore deposit',ice:'Ice deposit',crystal:'Crystal deposit'};
 const LEVERS={heat:'🔥 Warming',air:'💨 Atmosphere',water:'💧 Oceans'};
 const BUILD={
- hub:{name:'Colony Hub',terr:null},
+ hub:{name:'Colony Hub',terr:null,prod:{food:.5}},
  solar:{name:'Solar Field',terr:'plain',cost:{metal:10}},
  mine:{name:'Mine',terr:'ore',cost:{metal:12},draw:2,prod:{metal:2}},
  well:{name:'Ice Well',terr:'ice',cost:{metal:12},draw:1,prod:{water:2}},
@@ -95,7 +98,7 @@ const BUILD={
 };
 const SOLAR=[0,4,7,11];
 const UPG={solar:{2:{metal:25,crystal:3},3:{metal:50,crystal:10}},dome:{2:{metal:80,crystal:30,food:20}}};
-const MILES=[{pop:10,txt:'Trade Hubs, Survey Lab, Solar Field Lv3'},{pop:25,txt:'Fusion Reactor'},{pop:50,txt:'Mass Drivers: supply shuttles carry 2× more'},{pop:100,txt:'Arcology: upgrade domes to house 20'},{pop:200,txt:'Terraform Engine: terraforming costs half'}];
+const MILES=[{pop:10,txt:'Trade Hubs, Survey Lab, Solar Field Lv3'},{pop:25,txt:'Fusion Reactor (+25% output on its world)'},{pop:50,txt:'Mass Drivers: supply shuttles carry 2× more'},{pop:100,txt:'Arcology: upgrade domes to house 20'},{pop:200,txt:'Terraform Engine: terraforming costs half'}];
 const COLONY={metal:40,water:15};
 const ROUTE_RANGE=240,SHUTTLE_SPEED=20,LANE_SPEED=45;
 const CAP=[0,20,40,70,110,160];
@@ -114,7 +117,8 @@ function rnd(seed){let s=seed|0;return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>
 function makeTiles(type,r){const tiles=HEX.map(()=>({terr:'plain',b:null,lv:0}));const idx=HEX.map((_,i)=>i).filter(i=>i!==CENTER);
  for(let i=idx.length-1;i>0;i--){const j=(r()*(i+1))|0;[idx[i],idx[j]]=[idx[j],idx[i]]}
  let n=0;for(const[t,c]of Object.entries(TYPES[type].dep)){const cnt=Math.max(0,c+((r()*3)|0)-1);for(let k=0;k<cnt;k++)tiles[idx[n++]].terr=t}return tiles}
-function addPlanet(r,x,y,type){const i=S.planets.length;S.planets.push({id:i,name:NAMES[i%NAMES.length]+(i>=NAMES.length?' '+(Math.floor(i/NAMES.length)+1):''),type,x,y,size:10+r()*8,surveyed:false,colony:false,tf:{heat:0,air:0,water:0},tiles:makeTiles(type,r),stock:{metal:0,water:0,crystal:0,food:0},pop:0})}
+function addPlanet(r,x,y,type){const i=S.planets.length;S.planets.push({id:i,name:NAMES[i%NAMES.length]+(i>=NAMES.length?' '+(Math.floor(i/NAMES.length)+1):''),type,x,y,size:10+r()*8,surveyed:false,colony:false,tf:{heat:0,air:0,water:0},tiles:makeTiles(type,r),stock:{metal:0,water:0,crystal:0,food:0},pop:0,trait:pickTrait(r)})}
+function pickTrait(r){if(r()>.42)return null;const k=Object.keys(TRAITS);return k[(r()*k.length)|0]}
 function genPlanets(radius){const r=rnd(S.seed+S.gen*7919);S.gen++;const types=Object.keys(TYPES);
  if(!S.planets.length)['rocky','ocean','icy','desert'].forEach((t,k)=>{const a=k*Math.PI/2+.5+r()*.6,d=95+r()*55;addPlanet(r,Math.cos(a)*d,Math.sin(a)*d,t)});
  const inner=Math.max(S.maxGen,175);let made=0,tries=0;
@@ -122,7 +126,7 @@ function genPlanets(radius){const r=rnd(S.seed+S.gen*7919);S.gen++;const types=O
   if(S.planets.some(p=>Math.hypot(p.x-x,p.y-y)<72))continue;addPlanet(r,x,y,types[(r()*types.length)|0]);made++}
  S.maxGen=radius}
 function newGame(){S={v:3,seed:(Math.random()*1e9)|0,gen:0,maxGen:0,range:170,probeLv:1,station:{metal:80,water:30,crystal:10,food:0},planets:[],routes:[],lanes:[],missions:[],peak:0,savedAt:0};genPlanets(600)}
-function migrate(){S.routes=S.routes||[];S.routes.forEach(r=>{r.q=r.q||[]});S.lanes=S.lanes||[];S.missions=S.missions||[];S.missions.forEach(m=>{m.sx=m.sx||0;m.sy=m.sy||0})}
+function migrate(){S.planets.forEach(p=>{if(p.trait===undefined)p.trait=pickTrait(rnd(S.seed+p.id*101))});S.routes=S.routes||[];S.routes.forEach(r=>{r.q=r.q||[]});S.lanes=S.lanes||[];S.missions=S.missions||[];S.missions.forEach(m=>{m.sx=m.sx||0;m.sy=m.sy||0})}
 function loadLocal(){for(const k of['outpost3','outpost2']){try{const d=localStorage.getItem(k);if(d)return JSON.parse(d)}catch(e){}}return null}
 S=loadLocal();if(!S){newGame();S.fresh=true}migrate();
 
@@ -157,10 +161,22 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function hab(p){const n=TYPES[p.type].need;let need=0,have=0;for(const k in n){need+=n[k];have+=Math.min(p.tf[k],n[k])}return need?have/need:1}
 const greenCount=ex=>S.planets.filter(q=>q.colony&&q!==ex&&hab(q)>=1).length;
 function tfCost(p,k){const L=p.tf[k],m=(1+.35*greenCount(p))*(has(200)?.5:1);
- const c=k==='heat'?{crystal:3+3*L,metal:10+8*L}:k==='air'?{crystal:2+2*L,water:8+6*L}:{water:15+12*L};for(const x in c)c[x]=Math.round(c[x]*m);return c}
-const bpower=(k,lv)=>k==='hub'?3:k==='solar'?SOLAR[lv]:k==='fusion'?15:0;
+ const c0=k==='heat'?{crystal:3+3*L,metal:10+8*L}:k==='air'?{crystal:2+2*L,water:8+6*L}:{water:15+12*L},c={},mm=m*(p.trait==='mild'?.6:1);for(const x in c0)c[x]=Math.max(1,Math.round(c0[x]*mm));return c}
+const bpower=(k,lv)=>k==='hub'?3:k==='solar'?SOLAR[lv]:k==='fusion'?8:0;
 const bcap=(k,lv)=>k==='hub'?2:k==='dome'?(lv>=2?20:8):0;
-function power(p){let sup=0,draw=0;for(const t of p.tiles)if(t.b){sup+=bpower(t.b,t.lv);draw+=BUILD[t.b].draw||0}return{sup,draw}}
+function power(p){let sup=p.trait==='geo'?5:0,draw=0;for(const t of p.tiles)if(t.b){sup+=bpower(t.b,t.lv)*(t.b==='solar'&&p.type==='moon'?1.5:1);draw+=BUILD[t.b].draw||0}return{sup:Math.round(sup),draw}}
+function netTypes(){return new Set(S.planets.filter(p=>p.colony).map(p=>p.type))}
+const netBonus=()=>Math.min(.2,Math.max(0,netTypes().size-1)*.05);
+const ruinsBonus=()=>S.planets.filter(p=>p.colony&&p.trait==='ruins').length*.1;
+const hasFusion=p=>p.tiles.some(t=>t.b==='fusion');
+const outMult=p=>1+netBonus()+ruinsBonus()+(hasFusion(p)?.25:0);
+function bMult(p,k){let m=1;if(SPEC[p.type].b===k&&k!=='solar')m+=.5;if(p.trait==='fertile'&&k==='farm')m+=.5;if(p.trait==='veins'&&(k==='mine'||k==='drill'))m+=.5;return m}
+function prodOf(p,i){const t=p.tiles[i],pw=power(p),eff=pw.draw?Math.min(1,pw.sup/pw.draw):1;return(t.b==='hub'?1:eff)*(1+.5*Math.min(2,adjDomes(p,i)))*bMult(p,t.b)*outMult(p)}
+function foodBal(p){let prod=0;p.tiles.forEach((t,i)=>{if(t.b&&BUILD[t.b].prod&&BUILD[t.b].prod.food)prod+=BUILD[t.b].prod.food*prodOf(p,i)});
+ const eat=p.pop*EAT;let exp=0;for(const r of S.routes)if(r.from===p.id&&r.res==='food')exp+=rate();for(const L of S.lanes)if(L.from===p.id&&L.res==='food')exp+=CAP[L.lv]*3000/(2*laneTrip(L));
+ return{prod,eat,exp,net:prod-eat-exp}}
+function bonusList(p){const a=[];a.push(SPEC[p.type].txt+' ('+TYPES[p.type].name+')');if(p.trait)a.push('✦ '+TRAITS[p.trait].name+': '+TRAITS[p.trait].txt);if(hasFusion(p))a.push('Fusion +25%');const n=netBonus(),r=ruinsBonus();if(n)a.push('Network +'+Math.round(n*100)+'%');if(r)a.push('Ruins +'+Math.round(r*100)+'%');return a}
+const sgn=n=>(n>=0?'+':'')+(Math.round(n*10)/10);
 const popCap=p=>p.tiles.reduce((a,t)=>a+(t.b?bcap(t.b,t.lv):0),0);
 const adjDomes=(p,i)=>NB[i].filter(j=>p.tiles[j].b==='dome').length;
 const totalPop=()=>S.planets.reduce((a,p)=>a+p.pop,0);
@@ -176,7 +192,7 @@ const colonyTime=(s,p)=>(2+dist(s,p)/22)*1000;
 const routeTrip=r=>dist(nodePos(r.from),nodePos(r.to))/SHUTTLE_SPEED*1000;
 const laneTrip=L=>2000+dist(nodePos(L.from),nodePos(L.to))/LANE_SPEED*1000;
 const probeUpCost=()=>({metal:40*S.probeLv,crystal:8*S.probeLv});
-function bdesc(k,lv,p,i){const B=BUILD[k],a=[];if(B.prod)for(const r in B.prod)a.push('+'+B.prod[r]+RES[r]);const pw=bpower(k,lv);if(pw)a.push('+'+pw+'⚡');if(B.draw)a.push('uses '+B.draw+'⚡');const c=bcap(k,lv);if(c)a.push('houses '+c+' 👥');if(B.range)a.push('+'+B.range+' probe range');
+function bdesc(k,lv,p,i){const B=BUILD[k],a=[];if(B.prod)for(const r in B.prod)a.push('+'+B.prod[r]+RES[r]);const pw=bpower(k,lv);if(pw)a.push('+'+pw+'⚡');if(B.draw)a.push('uses '+B.draw+'⚡');const c=bcap(k,lv);if(c)a.push('houses '+c+' 👥');if(B.range)a.push('+'+B.range+' probe range');if(k==='fusion')a.push('+25% output on this world');if(k==='farm')a.push('feeds 8 👥');
  let s=a.join(' · ');if(p&&B.prod){const n=Math.min(2,adjDomes(p,i));if(n)s+=' · dome bonus +'+n*50+'%'}return s}
 
 // ================= ICONS =================
@@ -200,26 +216,46 @@ function mixc(a,b,t){const pa=parseInt(a.slice(1),16),pb=parseInt(b.slice(1),16)
 function blob(g,x,y,rad,col,n,r){g.fillStyle=col;for(let i=0;i<n;i++){g.beginPath();g.arc(x+(r()-.5)*rad*1.4,y+(r()-.5)*rad*1.4,rad*(.35+r()*.5),0,7);g.fill()}}
 const SPR=new Map(),SPRURL=new Map();
 function sprKey(p){return p.id+':'+(p.colony?'c'+p.tf.heat+p.tf.air+p.tf.water:'s')}
+function wavePath(g,C,R,y,amp,ph,f,toBottom){g.beginPath();const X0=C-R-3,X1=C+R+3;g.moveTo(X0,y);
+ for(let x=X0;x<=X1;x+=2)g.lineTo(x,y+amp*Math.sin(x*f+ph)+amp*.45*Math.sin(x*f*2.7+ph*1.9));g.lineTo(X1,toBottom?C+R+3:C-R-3);g.lineTo(X0,toBottom?C+R+3:C-R-3);g.closePath()}
+function edgeLine(g,C,R,y,amp,ph,f){g.beginPath();for(let x=C-R-3;x<=C+R+3;x+=2){const yy=y+amp*Math.sin(x*f+ph)+amp*.45*Math.sin(x*f*2.7+ph*1.9);x===C-R-3?g.moveTo(x,yy):g.lineTo(x,yy)}}
+function bandPath(g,C,R,y1,y2,amp,ph,f){g.beginPath();for(let x=C-R-3;x<=C+R+3;x+=2)g.lineTo(x,y1+amp*Math.sin(x*f+ph)+amp*.5*Math.sin(x*f*3.1+ph));for(let x=C+R+3;x>=C-R-3;x-=2)g.lineTo(x,y2+amp*.6*Math.sin(x*f*1.4+ph+2));g.closePath()}
+const SEA=[0,.26,.42,.56];
 function planetSprite(p){const key=sprKey(p);let c=SPR.get(key);if(c)return c;
- const N=160,R=50,C=N/2;c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),r=rnd(p.id*977+13),T=TYPES[p.type],h=p.colony?hab(p):0;
- const gc=h>=.5?'110,220,170':hexRGB(T.base);
- let gr=g.createRadialGradient(C,C,R*.85,C,C,R*1.6);gr.addColorStop(0,`rgba(${gc},.38)`);gr.addColorStop(1,`rgba(${gc},0)`);g.fillStyle=gr;g.fillRect(0,0,N,N);
- g.save();g.beginPath();g.arc(C,C,R,0,7);g.clip();g.fillStyle=T.base;g.fillRect(0,0,N,N);
+ const N=160,R=50,C=N/2;c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),r=rnd(p.id*977+13),T=TYPES[p.type],col=p.colony,h=col?hab(p):0,tf=col?p.tf:{heat:0,air:0,water:0};
+ const ph=(p.id*1.7)%6.28,f=.09+((p.id*13)%7)/100;
+ const gc=h>=1?'110,225,175':h>=.5?'140,210,170':hexRGB(T.base);
+ let gr=g.createRadialGradient(C,C,R*.85,C,C,R*1.6);gr.addColorStop(0,`rgba(${gc},${h>=1?.5:.35})`);gr.addColorStop(1,`rgba(${gc},0)`);g.fillStyle=gr;g.fillRect(0,0,N,N);
+ g.save();g.beginPath();g.arc(C,C,R,0,7);g.clip();
+ // 1. bedrock: warms slightly as heat rises
+ g.fillStyle=tf.heat&&p.type==='icy'?mixc(T.base,'#8fa6a0',tf.heat*.2):T.base;g.fillRect(0,0,N,N);
  switch(p.type){
-  case 'rocky':blob(g,C-15,C+10,26,'rgba(255,240,220,.08)',6,r);for(let i=0;i<16;i++){const x=C+(r()-.5)*2*R,y=C+(r()-.5)*2*R,cr=2+r()*9;g.fillStyle='rgba(0,0,0,.2)';g.beginPath();g.arc(x,y,cr,0,7);g.fill();g.strokeStyle='rgba(255,255,255,.14)';g.lineWidth=1.2;g.beginPath();g.arc(x,y,cr,3.5,5.7);g.stroke()}break;
-  case 'icy':for(let i=0;i<12;i++){g.strokeStyle=`rgba(${r()<.5?'255,255,255':'100,140,180'},.5)`;g.lineWidth=.8+r()*2;g.beginPath();const y=C+(r()-.5)*2*R;g.moveTo(C-R,y);g.bezierCurveTo(C-R/2,y+(r()-.5)*30,C+R/2,y+(r()-.5)*30,C+R,y+(r()-.5)*20);g.stroke()}
-   g.fillStyle='rgba(255,255,255,.8)';g.beginPath();g.ellipse(C,C-R,R*.8,R*.3,0,0,7);g.fill();g.beginPath();g.ellipse(C,C+R,R*.6,R*.22,0,0,7);g.fill();break;
-  case 'desert':for(let y=C-R;y<C+R;y+=5){g.fillStyle=`rgba(${r()<.5?'255,220,170':'110,50,15'},${.08+r()*.14})`;g.beginPath();g.moveTo(C-R,y);for(let x=C-R;x<=C+R;x+=8)g.lineTo(x,y+Math.sin(x*.12+y*.7)*3);g.lineTo(C+R,y+7);g.lineTo(C-R,y+7);g.fill()}blob(g,C+12,C-8,14,'rgba(90,40,10,.25)',4,r);break;
-  case 'ocean':for(let i=0;i<9;i++){g.strokeStyle='rgba(140,200,255,.25)';g.lineWidth=2+r()*3;g.beginPath();g.arc(C+(r()-.5)*R*1.6,C+(r()-.5)*R*1.6,8+r()*20,r()*6,r()*6+2);g.stroke()}blob(g,C-14,C-10,10,'#c9b080',3,r);blob(g,C+18,C+14,7,'#c9b080',3,r);break;
-  case 'moon':for(let y=C-R;y<C+R;y+=7+r()*6){const t=r();g.fillStyle=t<.33?'rgba(255,230,255,.22)':t<.66?'rgba(40,10,60,.22)':'rgba(200,150,230,.25)';g.fillRect(C-R,y,R*2,4+r()*6)}
-   g.fillStyle='rgba(255,210,240,.45)';g.beginPath();g.ellipse(C+14,C+12,10,5,0,0,7);g.fill();g.strokeStyle='rgba(120,60,140,.5)';g.lineWidth=1.5;g.stroke();break}
- if(p.colony){const r2=rnd(p.id*31+7);
-  for(let i=0;i<Math.round(p.tf.water*3);i++)blob(g,C+(r2()-.5)*R*1.5,C+(r2()-.5)*R*1.5,10+r2()*10,'rgba(40,110,200,.85)',4,r2);
-  for(let i=0;i<Math.round(h*10);i++)blob(g,C+(r2()-.5)*R*1.6,C+(r2()-.5)*R*1.6,7+r2()*9,'rgba(76,175,106,.8)',4,r2);
-  if(p.tf.air>=2)for(let i=0;i<7;i++){g.strokeStyle='rgba(255,255,255,.4)';g.lineWidth=2+r2()*3;g.beginPath();g.arc(C+(r2()-.5)*R*1.6,C+(r2()-.5)*R*1.6,8+r2()*16,r2()*6,r2()*6+1.5);g.stroke()}}
- gr=g.createRadialGradient(C-R*.45,C-R*.45,R*.05,C,C,R*1.08);gr.addColorStop(0,'rgba(255,255,255,.28)');gr.addColorStop(.45,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,15,.72)');g.fillStyle=gr;g.fillRect(0,0,N,N);
+  case 'rocky':for(let i=0;i<12;i++){const x=C+(r()-.5)*2*R,y=C+(r()-.5)*2*R,cr=2+r()*8;g.fillStyle='rgba(0,0,0,.18)';g.beginPath();g.arc(x,y,cr,0,7);g.fill();g.strokeStyle='rgba(255,255,255,.13)';g.lineWidth=1.1;g.beginPath();g.arc(x,y,cr,3.5,5.7);g.stroke()}break;
+  case 'icy':for(let i=0;i<9;i++){g.strokeStyle=`rgba(${i%2?'255,255,255':'100,140,180'},.45)`;g.lineWidth=1+(i%3);edgeLine(g,C,R,C-R+R*2*(i+.5)/9,3,ph+i,f*1.3);g.stroke()}break;
+  case 'desert':for(let i=0;i<14;i++){g.fillStyle=`rgba(${i%2?'255,222,175':'120,55,18'},.13)`;bandPath(g,C,R,C-R+i*7.5,C-R+i*7.5+4,2.5,ph+i*.6,.14);g.fill()}break;
+  case 'ocean':for(let i=0;i<6;i++){g.strokeStyle='rgba(150,205,255,.22)';g.lineWidth=2;edgeLine(g,C,R,C-R+R*2*(i+.5)/6,4,ph+i*1.3,.07);g.stroke()}break;
+  case 'moon':{const cs=['rgba(255,230,255,.2)','rgba(40,10,60,.22)','rgba(200,150,230,.25)'];for(let i=0;i<9;i++){g.fillStyle=cs[i%3];bandPath(g,C,R,C-R+i*11.5,C-R+i*11.5+6,1.5,ph+i,.08);g.fill()}
+   g.fillStyle='rgba(255,210,240,.45)';g.beginPath();g.ellipse(C+14,C+12,10,5,0,0,7);g.fill();break}}
+ // 2. seas rise from the south with each Oceans level
+ const cov=col?(p.type==='ocean'?.62:SEA[tf.water]):0,seaTop=C+R-cov*2*R;
+ if(cov>0){gr=g.createLinearGradient(0,seaTop,0,C+R);gr.addColorStop(0,'#4a9de0');gr.addColorStop(1,'#16407e');g.fillStyle=gr;wavePath(g,C,R,seaTop,4,ph,f,true);g.fill();
+  g.strokeStyle='rgba(190,235,255,.75)';g.lineWidth=1.4;edgeLine(g,C,R,seaTop,4,ph,f);g.stroke();g.strokeStyle='rgba(190,235,255,.25)';g.lineWidth=3;edgeLine(g,C,R,seaTop+5,4,ph,f);g.stroke()}
+ // 3. polar ice: thick on icy worlds, melts with Warming; small caps return once there is water
+ const capN=p.type==='icy'?R*(.62-.14*tf.heat):(col&&tf.water>=2&&p.type!=='desert')?R*.16:0;
+ // 4. life: a green belt hugging the coast, widening with habitability; forests appear at 66%+
+ if(h>0){const top=C-R+capN+4,bot=(cov>0?seaTop:C+R)+2,span=Math.max(6,(bot-top)*Math.min(1,h)*.85);
+  const tundra=p.type==='icy'&&h<1;gr=g.createLinearGradient(0,bot-span,0,bot);gr.addColorStop(0,tundra?'#a8cfa6':'#8fd884');gr.addColorStop(1,tundra?'#6f9f7c':'#3f9e5e');
+  g.fillStyle=gr;bandPath(g,C,R,bot-span,bot+3,5,ph+1,f*.9);g.fill();
+  if(h>=.66){g.fillStyle='rgba(30,110,70,.85)';bandPath(g,C,R,bot-span*.62,bot-span*.22,4,ph+2.2,f*1.1);g.fill()}
+  if(h>=1&&cov>0){g.fillStyle='#e8d9a8';edgeLine(g,C,R,seaTop-1,4,ph,f);g.strokeStyle='rgba(232,217,168,.8)';g.lineWidth=1.2;g.stroke()}}
+ if(capN>0){g.fillStyle='#f3f9ff';wavePath(g,C,R,C-R+capN,3,ph+.8,f*1.2,false);g.fill();g.strokeStyle='rgba(200,225,245,.9)';g.lineWidth=1.2;edgeLine(g,C,R,C-R+capN,3,ph+.8,f*1.2);g.stroke()}
+ // 5. weather: cloud bands once the atmosphere is thick
+ if(tf.air>=2){g.setLineDash([16,9]);g.lineCap='round';for(let i=0;i<(tf.air>=3?5:3);i++){g.strokeStyle=`rgba(255,255,255,${.32+.08*(i%2)})`;g.lineWidth=2.4;g.lineDashOffset=i*11;edgeLine(g,C,R,C-R*.7+i*R*(tf.air>=3?.35:.6),3,ph+i*1.1,f*.7);g.stroke()}g.setLineDash([])}
+ // 6. sunlight from the upper left, night side lower right
+ gr=g.createRadialGradient(C-R*.45,C-R*.45,R*.05,C,C,R*1.08);gr.addColorStop(0,'rgba(255,255,255,.26)');gr.addColorStop(.45,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,15,.72)');g.fillStyle=gr;g.fillRect(0,0,N,N);
  g.restore();
- const air=p.colony?p.tf.air:0;g.strokeStyle=air?`rgba(170,215,255,${.25+air*.15})`:'rgba(255,255,255,.12)';g.lineWidth=1+air;g.beginPath();g.arc(C,C,R,0,7);g.stroke();
+ const air=tf.air;g.strokeStyle=air?`rgba(170,215,255,${.25+air*.17})`:'rgba(255,255,255,.12)';g.lineWidth=1+air*.9;g.beginPath();g.arc(C,C,R+air*.4,0,7);g.stroke();
+ if(p.trait==='ruins'&&p.surveyed){g.strokeStyle='rgba(255,216,107,.55)';g.lineWidth=1;g.setLineDash([2,4]);g.beginPath();g.arc(C,C,R+7,0,7);g.stroke();g.setLineDash([])}
  SPR.set(key,c);return c}
 function spriteURL(p){const k=sprKey(p);if(!SPRURL.has(k))SPRURL.set(k,planetSprite(p).toDataURL());return SPRURL.get(k)}
 const NEB=(()=>{const N=1024,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),r=rnd(42);const cols=['90,60,170','40,90,180','160,60,150','30,130,150','70,40,120'];
@@ -278,12 +314,15 @@ function planetHTML(p){const T=TYPES[p.type],m=S.missions.find(m=>m.pid===p.id);
   const c=probeCost(st,p);
   return `<h2>Unknown world</h2><div class="sub">Within range of ${st.name}</div><button ${need(st.id,c)} onclick="probe(${p.id})">🚀 Launch probe <small>${costStr(c)} from ${st.name} · ${Math.round(probeTime(st,p)/1000)}s flight</small></button>`}
  if(!p.colony){const dp=countDep(p);
-  const info=`<div class="ph"><img src="${spriteURL(p)}"><h2>${p.name}</h2><span class="sub">${T.name} world</span></div><div class="row"><div>Deposits</div><div>⛏️ ${dp.ore} ore · 🧊 ${dp.ice} ice · 💎 ${dp.crystal} crystal</div></div><div class="row"><div>Terraforming needed</div><div>🔥${T.need.heat} 💨${T.need.air} 💧${T.need.water}</div></div>`;
+  const info=`<div class="ph"><img src="${spriteURL(p)}"><h2>${p.name}</h2><span class="sub">${T.name} world</span></div><div class="row"><div>Deposits</div><div>⛏️ ${dp.ore} ore · 🧊 ${dp.ice} ice · 💎 ${dp.crystal} crystal</div></div><div class="row"><div>Terraforming needed</div><div>🔥${T.need.heat} 💨${T.need.air} 💧${T.need.water}</div></div><div class="row"><div>Specialty</div><div>${SPEC[p.type].txt}</div></div>${p.trait?`<div class="row"><div>✦ ${TRAITS[p.trait].name}</div><div>${TRAITS[p.trait].txt}</div></div>`:''}${netTypes().has(p.type)?'':'<div class="hint">🌐 A new planet type for your network: settling it raises output on every colony by 5%.</div>'}`;
   if(m)return `${info}<div class="sub" style="margin-top:10px">Colony ship en route…</div>${progress(m)}`;
   const st=siteFor(p)||sites()[0];
   return `${info}<button style="margin-top:12px" ${need(st.id,COLONY)} onclick="colonize(${p.id})">🛸 Launch colony ship <small>${costStr(COLONY)} from ${st.name} · ${Math.round(colonyTime(st,p)/1000)}s flight</small></button><div class="hint">Lands a Colony Hub with starter supplies (🔩25 💧10 💎3 🌾5).</div>`}
  const pw=power(p),h=Math.round(hab(p)*100),eff=pw.draw?Math.min(1,pw.sup/pw.draw):1;
  let s=`<div class="ph"><img src="${spriteURL(p)}"><h2>${p.name}${p.hub?' 🛰️':''}</h2><span class="sub">${T.name} · ${h}% habitable · 👥 <span data-pop="${p.id}">${p.pop}/${popCap(p)}</span></span></div><div class="chips">${chips(p.id)}<span class="chip ${pw.draw>pw.sup?'warn':''}">⚡ ${pw.draw}/${pw.sup}</span></div>`;
+ const fb=foodBal(p);s=s.replace('</span></div><div class="chips">','</span></div><div class="sub" style="margin:2px 0 0">✨ '+bonusList(p).join(' · ')+'</div><div class="chips">');
+ s=s.replace('<span class="chip '+(pw.draw>pw.sup?'warn':'')+'">⚡','<span class="chip '+(fb.net<0?'warn':'')+'">🌾 '+sgn(fb.net)+'/cycle</span><span class="chip '+(pw.draw>pw.sup?'warn':'')+'">⚡');
+ if(fb.net<0)s+=`<div class="warnbox">⚠ Food deficit: ${sgn(fb.prod)} grown, −${Math.round(fb.eat*10)/10} eaten${fb.exp?`, −${Math.round(fb.exp*10)/10} exported`:''}. When the stock runs out, colonists leave for better-fed worlds. Build Greenhouse Farms or cut food exports.</div>`;
  if(eff<1)s+=`<div class="warnbox">⚠ Not enough power: buildings are running at ${Math.round(eff*100)}%. Build or upgrade Solar Fields.</div>`;
  s+=`<div class="tabs">${[['build','Build'],['terra','Terraform'],['supply','Supply'],['hub','Trade Hub']].map(([k,l])=>`<button class="${view.tab===k?'on':''}" onclick="setTab('${k}')">${l}</button>`).join('')}</div>`;
  if(view.tab==='build')s+=`<div class="bw"><svg class="hexes" viewBox="-92 -86 184 172">${hexSVG(p)}</svg><div class="opts">${tileOpts(p)}</div></div>`;
@@ -301,20 +340,20 @@ const DEPMARK={ore:'<circle cx="-4" cy="2" r="3.2" fill="#a08a6a"/><circle cx="3
 const HEXDEFS='<defs><linearGradient id="bev" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient><radialGradient id="hglow"><stop offset="0" stop-color="#5fd4b0" stop-opacity=".18"/><stop offset="1" stop-color="#5fd4b0" stop-opacity="0"/></radialGradient></defs>';
 function hexSVG(p){const h=hab(p),T=TYPES[p.type];
  return HEXDEFS+'<circle r="90" fill="url(#hglow)"/>'+p.tiles.map((t,i)=>{const[q,r]=HEX[i],x=HS*SQ3*(q+r/2),y=HS*1.5*r,sel=selTile===i;
- const fill=t.terr==='plain'?mixc(T.base,'#4caf6a',Math.min(1,h*(.8+((i*37)%10)/50))):TERR[t.terr];
+ const st=h>=1?3:h>=.66?2:h>=.33?1:0,v=((i*37)%10)/100,fill=t.terr==='plain'?mixc([T.base,mixc(T.base,'#9aa860',.55),mixc(T.base,'#6fbf73',.75),'#4caf6a'][st].replace(/rgb\((\d+),(\d+),(\d+)\)/,(m,a,b,c)=>'#'+[a,b,c].map(x=>(+x).toString(16).padStart(2,'0')).join('')),'#ffffff',v*.6):TERR[t.terr];
  const bonus=t.b&&BUILD[t.b].prod&&adjDomes(p,i)>0;
  const deco=!t.b&&t.terr==='plain'?(h>=.5?'<path d="M-6 6 l1.5-4 l1.5 4 M3 -3 l1.2-3.5 l1.2 3.5 M-2 -6 l1-3 l1 3" stroke="#bff0c8" stroke-width=".9" fill="none" opacity=".7"/>':'<circle cx="-5" cy="4" r="1.2" fill="rgba(0,0,0,.25)"/><circle cx="4" cy="-3" r="1" fill="rgba(0,0,0,.2)"/>'):'';
  return `<g class="t" transform="translate(${x.toFixed(1)},${y.toFixed(1)})" onclick="pickTile(${i})"><polygon points="${HEXPTS}" fill="${fill}"/><polygon points="${HEXPTS}" fill="url(#bev)" stroke="${sel?'#fff':'rgba(0,0,0,.35)'}" stroke-width="${sel?2.4:1}" pointer-events="none"/>${deco}${t.b?`<g transform="scale(.82)">${icon(t.b,t.lv)}</g>`:(DEPMARK[t.terr]||'')}${bonus?'<circle cx="10" cy="-10" r="3" fill="#ffd86b" stroke="#000" stroke-width=".5"/>':''}</g>`}).join('')}
-function tileOpts(p){if(selTile===null)return `<div class="hint"><b>Tap a hex to build.</b><br><br>⛏️ Mines go on ore, 🧊 Ice Wells on ice, 💎 Drills on crystal. Everything else goes on open ground.<br><br>Most buildings draw ⚡ power. Domes house colonists and give +50% output to the buildings next to them (shown by a ● dot).<br><br>Production arrives every 3 seconds.</div>`;
+function tileOpts(p){if(selTile===null)return `<div class="hint"><b>Tap a hex to build.</b><br><br>⛏️ Mines go on ore, 🧊 Ice Wells on ice, 💎 Drills on crystal. Everything else goes on open ground.<br><br>Most buildings draw ⚡ power. Domes house colonists and give +50% output to the buildings next to them (shown by a ● dot).<br><br>Every colonist eats 🌾. One Greenhouse Farm feeds a full dome.<br><br>Production arrives every 3 seconds.</div>`;
  const t=p.tiles[selTile];
- if(t.b){const B=BUILD[t.b];let s=`<div class="seltile"><svg viewBox="-14 -14 28 28" width="46" height="46">${icon(t.b,t.lv)}</svg><div><b>${B.name}${t.lv>1?' Lv'+t.lv:''}</b><div class="sub">${t.b==='hub'?'+3⚡ · houses 2 👥':bdesc(t.b,t.lv,p,selTile)}</div></div></div>`;
+ if(t.b){const B=BUILD[t.b];let s=`<div class="seltile"><svg viewBox="-14 -14 28 28" width="46" height="46">${icon(t.b,t.lv)}</svg><div><b>${B.name}${t.lv>1?' Lv'+t.lv:''}</b><div class="sub">${t.b==='hub'?'+3⚡ · houses 2 👥 · recycles +0.5🌾':bdesc(t.b,t.lv,p,selTile)}</div></div></div>`;
   const nx=t.lv+1,uc=UPG[t.b]&&UPG[t.b][nx];
   if(uc){const lock=(t.b==='solar'&&nx===3&&!has(10))?10:(t.b==='dome'&&!has(100))?100:0;
    s+=`<button class="wide" ${need(p.id,uc,lock)} onclick="upgrade()">⬆ Upgrade to Lv${nx} <small>${lock?'Unlocks at '+lock+' colonists':costStr(uc)+' → '+bdesc(t.b,nx)}</small></button>`}
   if(t.b!=='hub')s+=`<button class="wide ghost" onclick="demolish()">Remove</button>`;return s}
  const h=hab(p);let s=`<div class="sub">${TERRNAME[t.terr]}: choose a building</div>`;
  for(const k in BUILD){const B=BUILD[k];if(B.terr!==t.terr)continue;let why='';
-  if(B.unlock&&!has(B.unlock))why=`Unlocks at ${B.unlock} colonists`;else if(B.hab&&h<B.hab)why=`Needs ${Math.round(B.hab*100)}% habitable`;
+  if(B.unlock&&!has(B.unlock))why=`Unlocks at ${B.unlock} colonists`;else if(k==='fusion'&&hasFusion(p))why='One per world';else if(B.hab&&h<B.hab)why=`Needs ${Math.round(B.hab*100)}% habitable`;
   s+=`<button class="bopt" ${need(p.id,B.cost,why)} onclick="build('${k}')"><svg viewBox="-14 -14 28 28" width="38" height="38" style="flex:none">${icon(k,1)}</svg><span><b>${B.name}</b><small>${why||costStr(B.cost)}</small><small>${bdesc(k,1)}</small></span></button>`}
  return s}
 function supplyHTML(id){const out=S.routes.map((r,i)=>({r,i})).filter(o=>o.r.from===id),inc=S.routes.filter(r=>r.to===id);
@@ -341,6 +380,7 @@ function hubHTML(p){
 function stationHTML(){const c=probeUpCost();
  return `<h2>🛰️ Outpost Station</h2><div class="sub">Home base and the first trade hub. Probes and colony ships launch from here using Station stock.</div><div class="chips">${chips('S')}</div>
  <div class="goal"><b data-tpop>👥 ${totalPop()}</b> colonists <small style="color:#93a3cc">(best: ${S.peak})</small><div class="miles">${MILES.map(m=>`<div class="${has(m.pop)?'done':''}">${has(m.pop)?'✓':'○'} ${m.pop}: ${m.txt}</div>`).join('')}</div></div>
+ <div class="goal"><b>🌐 Colony network: +${Math.round((netBonus()+ruinsBonus())*100)}% output everywhere</b><div class="miles">${Object.keys(TYPES).map(k=>`<div class="${netTypes().has(k)?'done':''}">${netTypes().has(k)?'✓':'○'} ${TYPES[k].name} world settled · ${SPEC[k].txt} there</div>`).join('')}<div>Each new planet type adds +5% (up to +20%). Each colonized ✦ Ancient Ruins world adds +10%.</div></div></div>
  <div class="row"><div>Probe range<small>${S.range} · level ${S.probeLv}</small></div><button ${need('S',c)} onclick="upProbe()">Upgrade ${costStr(c)}</button></div>
  <div class="row"><div>Salvage debris<small>Emergency scrap if you get stuck</small></div><button onclick="salvage()">+🔩3</button></div>
  <h3>Shuttle routes from Station</h3>${supplyHTML('S')}
@@ -386,9 +426,14 @@ let lastErr=0;function oops(e){console.error(e);if(Date.now()-lastErr>15000){las
 // ================= ECONOMY =================
 function tick(){
  for(const p of S.planets){if(!p.colony)continue;const pw=power(p),eff=pw.draw?Math.min(1,pw.sup/pw.draw):1;
-  p.tiles.forEach((t,i)=>{if(!t.b)return;const B=BUILD[t.b];if(!B.prod)return;const bonus=1+.5*Math.min(2,adjDomes(p,i));for(const k in B.prod)p.stock[k]+=B.prod[k]*eff*bonus});
-  if(p.pop<popCap(p)&&p.stock.food>=1){p.pop++;p.stock.food-=1}}
+  const m=outMult(p);p.tiles.forEach((t,i)=>{if(!t.b)return;const B=BUILD[t.b];if(!B.prod)return;const bonus=(t.b==='hub'?1:eff)*(1+.5*Math.min(2,adjDomes(p,i)))*bMult(p,t.b)*m;for(const k in B.prod)p.stock[k]+=B.prod[k]*bonus})}
+ // exports leave before anyone eats, so over-exporting food starves the source world
  for(const r of S.routes){const a=stockOf(r.from),n=Math.min(rate(),Math.floor(a[r.res]));if(n>0){a[r.res]-=n;r.q.push({n,t0:Date.now(),dur:routeTrip(r)})}r.last=n}
+ for(const p of S.planets){if(!p.colony)continue;const cap=popCap(p),eat=p.pop*EAT;
+  if(p.stock.food+1e-9>=eat){p.stock.food-=eat;p.hungry=false;if(p.pop<cap&&p.stock.food>=1){p.pop++;p.stock.food-=1}}
+  else{p.stock.food=0;p.hungry=true;if(p.pop>0){p.pop--;const dest=S.planets.filter(q=>q.colony&&q!==p&&!q.hungry&&q.pop<popCap(q)&&q.stock.food>=3).sort((a,b)=>b.stock.food-a.stock.food)[0];if(dest)dest.pop++;
+   if(!p.hungryNote||Date.now()-p.hungryNote>20000){p.hungryNote=Date.now();toast(`🌾 Food shortage on ${p.name}: colonists are leaving${dest?' for '+dest.name:''}`)}}}
+  if(p.pop>cap)p.pop=cap}
  const before=S.peak;S.peak=Math.max(S.peak,totalPop());let unlocked=false;for(const m of MILES)if(before<m.pop&&S.peak>=m.pop){toast('🎉 Unlocked: '+m.txt);unlocked=true}
  hud();save();if(unlocked)render();else liveUpdate()}
 function laneStep(L,now){for(let g=0;g<6;g++){
@@ -463,7 +508,7 @@ function draw(){const t=performance.now()/1000,now=Date.now();cx.setTransform(DP
    cx.strokeStyle='rgba(255,216,107,.18)';cx.lineWidth=1;cx.beginPath();cx.arc(px,py,o,0,7);cx.stroke();
    cx.fillStyle='#1f4f99';cx.fillRect(hx-s*2.6,hy-s*.6,s*1.4,s*1.2);cx.fillRect(hx+s*1.2,hy-s*.6,s*1.4,s*1.2);cx.fillStyle='#cfd8ea';cx.fillRect(hx-s*1.2,hy-s*.12,s*2.4,s*.24);
    cx.strokeStyle='#ffd86b';cx.lineWidth=s*.35;cx.beginPath();cx.arc(hx,hy,s*.85,0,7);cx.stroke();cx.fillStyle='#fff';cx.beginPath();cx.arc(hx,hy,s*.35,0,7);cx.fill()}
-  if(cam.z>.7){cx.fillStyle=p.colony?'#ffffff':'#c9d6f5';cx.font=(p.colony?'600 ':'')+'12px system-ui';cx.textAlign='center';cx.textBaseline='top';cx.fillText(p.name+(p.colony&&p.pop?'  👥'+p.pop:''),px,py+r+(p.hub?24*Math.max(.7,cam.z):6))}
+  if(cam.z>.7){cx.fillStyle=p.colony?'#ffffff':'#c9d6f5';cx.font=(p.colony?'600 ':'')+'12px system-ui';cx.textAlign='center';cx.textBaseline='top';cx.fillText((p.trait?'✦ ':'')+p.name+(p.colony&&p.pop?'  👥'+p.pop:'')+(p.hungry?' 🌾!':''),px,py+r+(p.hub?24*Math.max(.7,cam.z):6))}
   if(view&&view.kind==='planet'&&view.id===p.id){cx.strokeStyle='rgba(255,255,255,.7)';cx.lineWidth=1.5;cx.setLineDash([4,4]);cx.beginPath();cx.arc(px,py,r+9,t%6.28,t%6.28+5);cx.stroke();cx.setLineDash([])}}
  drawStation(ox,oy,t);
  for(let i=pulses.length-1;i>=0;i--){const q=pulses[i];q.t+=.02;const[px,py]=toScreen(q.x,q.y);cx.strokeStyle=`rgba(95,212,176,${1-q.t})`;cx.lineWidth=2;cx.beginPath();cx.arc(px,py,(10+q.t*50)*cam.z,0,7);cx.stroke();if(q.t>=1)pulses.splice(i,1)}}
