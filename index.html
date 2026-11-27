@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#070b1a">
+<title>Outpost</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overflow:hidden;touch-action:manipulation;-webkit-text-size-adjust:100%;background:#070b1a;color:#e8eefc;font-family:system-ui,-apple-system,sans-serif}
+canvas{position:fixed;inset:0;touch-action:none}
+#hud{position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:calc(env(safe-area-inset-left) + 10px);display:flex;flex-wrap:wrap;gap:5px;pointer-events:none;max-width:44vw;align-items:center}
+.chip{background:rgba(20,30,60,.82);border:1px solid #2a3a6a;border-radius:14px;padding:3px 9px;font-weight:600;font-size:12px;white-space:nowrap}
+.chip.warn{border-color:#ff7a5c;color:#ffb3a3}
+.lbl{font-size:11px;color:#93a3cc;font-weight:700;letter-spacing:.05em}
+#toast{position:fixed;top:calc(env(safe-area-inset-top) + 44px);left:30%;transform:translateX(-50%);background:#1d2b55;border:1px solid #4a6ad0;padding:8px 14px;border-radius:12px;opacity:0;transition:opacity .3s;pointer-events:none;font-size:13px;text-align:center;max-width:50vw;z-index:20}
+#bar{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 10px);left:calc(env(safe-area-inset-left) + 10px);display:flex;gap:8px}
+button{background:#1d2b55;color:#e8eefc;border:1px solid #3c55a8;border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;font-family:inherit}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.4}
+button small{display:block;color:#a9b8de;font-weight:400;font-size:11px;margin-top:1px}
+#panel{position:fixed;top:0;right:0;bottom:0;width:calc(min(56vw,560px) + env(safe-area-inset-right));overflow-y:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(180deg,rgba(16,24,52,.97),rgba(9,14,32,.98));border-left:1px solid #34478a;padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 8px) 12px;transform:translateX(105%);transition:transform .25s;z-index:10;box-shadow:-10px 0 30px rgba(0,0,0,.4)}
+#panel.open{transform:none}
+#panel h2{font-size:17px}
+#panel h3{font-size:14px;margin:12px 0 4px}
+.ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-right:46px}.ph .sub{margin:0}.ph img{width:30px;height:30px}
+.close{position:absolute;right:calc(env(safe-area-inset-right) + 8px);top:calc(env(safe-area-inset-top) + 6px);padding:6px 13px}
+.sub{color:#93a3cc;font-size:12px;margin:2px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 6px}
+.tabs{display:flex;gap:5px;margin-bottom:6px}.tabs button{flex:1;padding:7px 4px;font-size:13px;min-height:36px}
+.tabs button.on,.rrow button.on{background:#3c55a8;border-color:#8aa4ff}
+.bw{display:flex;gap:10px;align-items:flex-start}
+.hexes{width:50%;flex:none;max-height:calc(100dvh - 128px - env(safe-area-inset-bottom) - env(safe-area-inset-top))}
+.hexes g.t{cursor:pointer}
+.opts{flex:1;display:flex;flex-direction:column;gap:6px;max-height:calc(100dvh - 128px - env(safe-area-inset-bottom) - env(safe-area-inset-top));overflow-y:auto;padding-bottom:4px}
+.bopt{display:flex;gap:8px;align-items:center;text-align:left;padding:5px 8px;min-height:48px}
+.bopt span{display:flex;flex-direction:column;font-size:13px}
+.seltile{display:flex;gap:8px;align-items:center;margin-bottom:4px}
+.wide{width:100%;text-align:left}
+.ghost{background:transparent}
+.hint{color:#93a3cc;font-size:12px;line-height:1.45;margin-top:4px}
+.warnbox{color:#ffb3a3;font-size:12px;margin-bottom:6px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #1e2a50;font-size:14px}
+.row small{display:block;color:#93a3cc;font-size:11px}
+.rbtns{display:flex;gap:6px;align-items:center}
+.lv{display:flex;gap:3px;margin-top:4px}.lv i{width:24px;height:6px;border-radius:3px;background:#2a3560}.lv i.need{box-shadow:0 0 0 1px #5fd4b0}.lv i.on{background:#5fd4b0}
+.prog{height:8px;background:#1e2a50;border-radius:4px;overflow:hidden;margin:8px 0}.prog i{display:block;height:100%;background:linear-gradient(90deg,#3fa88a,#7ff0cc)}
+.rrow{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.goal{background:#141e40;border:1px solid #2a3a6a;border-radius:10px;padding:8px 10px;margin:6px 0}
+.miles div{font-size:12px;color:#93a3cc;padding:2px 0}.miles .done{color:#5fd4b0}
+#rotate{display:none;position:fixed;inset:0;background:#070b1a;z-index:50;align-items:center;justify-content:center;flex-direction:column;gap:16px;text-align:center;padding:30px;font-size:16px}
+#rotate .rp{font-size:54px;animation:rot 2s ease-in-out infinite}
+@keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait){
+ body:not(.anyway) #rotate{display:flex}
+ #panel{top:auto;left:0;width:auto;height:62%;border-left:0;border-top:1px solid #34478a;transform:translateY(105%)}
+ #panel.open{transform:none}
+ #hud{max-width:90vw}
+}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud"></div>
+<div id="toast"></div>
+<div id="bar"><button id="btnHome">🛰️ Station</button><button id="btnCenter">◎ Center</button></div>
+<div id="panel"><button class="close" id="pclose">✕</button><div id="pbody"></div></div>
+<div id="rotate"><div class="rp">📱</div><div>Outpost plays best in landscape.<br>Turn your device sideways.</div><button onclick="document.body.classList.add('anyway')">Play anyway</button></div>
+<script>
+const $=id=>document.getElementById(id);
+const cv=$('c'),cx=cv.getContext('2d');
+let W,H;const DPR=Math.min(2,window.devicePixelRatio||1);
+function resize(){W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px'}
+resize();addEventListener('resize',resize);
+
+// ================= DATA =================
+const RES={metal:'🔩',water:'💧',crystal:'💎',food:'🌾'};
+const RCOL={metal:'#e0c48c',water:'#5fb8ff',crystal:'#c992ff',food:'#7fdc8a'};
+const TYPES={
+ rocky:{name:'Rocky',base:'#8a8478',need:{heat:1,air:2,water:2},dep:{ore:4,ice:1,crystal:0}},
+ icy:{name:'Icy',base:'#bcd8ec',need:{heat:3,air:1,water:0},dep:{ore:1,ice:4,crystal:0}},
+ desert:{name:'Desert',base:'#d08a4a',need:{heat:0,air:1,water:3},dep:{ore:2,ice:0,crystal:3}},
+ ocean:{name:'Ocean',base:'#2f6fb0',need:{heat:1,air:1,water:0},dep:{ore:1,ice:2,crystal:1}},
+ moon:{name:'Gas Moon',base:'#9a7ab8',need:{heat:2,air:3,water:1},dep:{ore:2,ice:1,crystal:2}}
+};
+const TERR={ore:'#5e4f40',ice:'#b9dcf0',crystal:'#4a3470'};
+const TERRNAME={plain:'Open ground',ore:'Ore deposit',ice:'Ice deposit',crystal:'Crystal deposit'};
+const LEVERS={heat:'🔥 Warming',air:'💨 Atmosphere',water:'💧 Oceans'};
+const BUILD={
+ hub:{name:'Colony Hub',terr:null},
+ solar:{name:'Solar Field',terr:'plain',cost:{metal:10}},
+ mine:{name:'Mine',terr:'ore',cost:{metal:12},draw:2,prod:{metal:2}},
+ well:{name:'Ice Well',terr:'ice',cost:{metal:12},draw:1,prod:{water:2}},
+ drill:{name:'Crystal Drill',terr:'crystal',cost:{metal:20,water:5},draw:3,prod:{crystal:1}},
+ farm:{name:'Greenhouse Farm',terr:'plain',cost:{metal:15,water:10},draw:1,prod:{food:2},hab:.5},
+ dome:{name:'Habitat Dome',terr:'plain',cost:{metal:30,water:15,crystal:5},draw:2,hab:1},
+ lab:{name:'Survey Lab',terr:'plain',cost:{metal:40,crystal:15},draw:2,range:60,unlock:10},
+ fusion:{name:'Fusion Reactor',terr:'plain',cost:{metal:60,crystal:30},unlock:25}
+};
+const SOLAR=[0,4,7,11];
+const UPG={solar:{2:{metal:25,crystal:3},3:{metal:50,crystal:10}},dome:{2:{metal:80,crystal:30,food:20}}};
+const MILES=[{pop:10,txt:'Trade Hubs, Survey Lab, Solar Field Lv3'},{pop:25,txt:'Fusion Reactor'},{pop:50,txt:'Mass Drivers: supply shuttles carry 2× more'},{pop:100,txt:'Arcology: upgrade domes to house 20'},{pop:200,txt:'Terraform Engine: terraforming costs half'}];
+const COLONY={metal:40,water:15};
+const ROUTE_RANGE=240,SHUTTLE_SPEED=20,LANE_SPEED=45;
+const CAP=[0,20,40,70,110,160];
+const LANE_NEW={metal:60,crystal:10};
+const laneUpCost=lv=>({metal:60*lv,crystal:15*lv});
+const NAMES=['Vesta','Kora','Thule','Aster','Nyx','Halo','Juno','Rhea','Tarn','Echo','Lumen','Sable','Orin','Pax','Wren','Cyra','Dune','Mira','Zephyr','Io','Calla','Brin','Solace','Varo','Eris'];
+
+const HEX=[];for(let q=-2;q<=2;q++)for(let r=Math.max(-2,-q-2);r<=Math.min(2,-q+2);r++)HEX.push([q,r]);
+const DIRS=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
+const CENTER=HEX.findIndex(h=>h[0]===0&&h[1]===0);
+const NB=HEX.map(([q,r])=>DIRS.map(([a,b])=>HEX.findIndex(h=>h[0]===q+a&&h[1]===r+b)).filter(j=>j>=0));
+
+// ================= STATE / SAVING =================
+let S;
+function rnd(seed){let s=seed|0;return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function makeTiles(type,r){const tiles=HEX.map(()=>({terr:'plain',b:null,lv:0}));const idx=HEX.map((_,i)=>i).filter(i=>i!==CENTER);
+ for(let i=idx.length-1;i>0;i--){const j=(r()*(i+1))|0;[idx[i],idx[j]]=[idx[j],idx[i]]}
+ let n=0;for(const[t,c]of Object.entries(TYPES[type].dep)){const cnt=Math.max(0,c+((r()*3)|0)-1);for(let k=0;k<cnt;k++)tiles[idx[n++]].terr=t}return tiles}
+function addPlanet(r,x,y,type){const i=S.planets.length;S.planets.push({id:i,name:NAMES[i%NAMES.length]+(i>=NAMES.length?' '+(Math.floor(i/NAMES.length)+1):''),type,x,y,size:10+r()*8,surveyed:false,colony:false,tf:{heat:0,air:0,water:0},tiles:makeTiles(type,r),stock:{metal:0,water:0,crystal:0,food:0},pop:0})}
+function genPlanets(radius){const r=rnd(S.seed+S.gen*7919);S.gen++;const types=Object.keys(TYPES);
+ if(!S.planets.length)['rocky','ocean','icy','desert'].forEach((t,k)=>{const a=k*Math.PI/2+.5+r()*.6,d=95+r()*55;addPlanet(r,Math.cos(a)*d,Math.sin(a)*d,t)});
+ const inner=Math.max(S.maxGen,175);let made=0,tries=0;
+ while(made<18&&tries++<3000){const a=r()*Math.PI*2,d=inner+r()*(radius-inner),x=Math.cos(a)*d,y=Math.sin(a)*d;
+  if(S.planets.some(p=>Math.hypot(p.x-x,p.y-y)<72))continue;addPlanet(r,x,y,types[(r()*types.length)|0]);made++}
+ S.maxGen=radius}
+function newGame(){S={v:3,seed:(Math.random()*1e9)|0,gen:0,maxGen:0,range:170,probeLv:1,station:{metal:80,water:30,crystal:10,food:0},planets:[],routes:[],lanes:[],missions:[],peak:0,savedAt:0};genPlanets(600)}
+function migrate(){S.routes=S.routes||[];S.routes.forEach(r=>{r.q=r.q||[]});S.lanes=S.lanes||[];S.missions=S.missions||[];S.missions.forEach(m=>{m.sx=m.sx||0;m.sy=m.sy||0})}
+function loadLocal(){for(const k of['outpost3','outpost2']){try{const d=localStorage.getItem(k);if(d)return JSON.parse(d)}catch(e){}}return null}
+S=loadLocal();if(!S){newGame();S.fresh=true}migrate();
+
+let DB=null,dbReady=false,dbBusy=false,dbDirty=false;
+function save(){S.savedAt=Date.now();try{localStorage.setItem('outpost3',JSON.stringify(S))}catch(e){}dbDirty=true}
+async function flushDb(){if(!DB||!dbReady||!dbDirty||dbBusy)return;dbBusy=true;dbDirty=false;
+ try{await DB.set({json:JSON.stringify(S),at:S.savedAt||Date.now()})}catch(e){dbDirty=true}dbBusy=false}
+setInterval(flushDb,10000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){save();flushDb()}});
+addEventListener('pagehide',()=>{save();flushDb()});
+(async()=>{try{if(!window.claude||!claude.use)return;
+ const timeout=new Promise(r=>setTimeout(()=>r(null),10000));
+ const db=await Promise.race([claude.use('db'),timeout]),user=db&&await Promise.race([claude.use('user'),timeout]);if(!db||!user)return;
+ const uid=await user.id();if(!uid)return;
+ DB=db.collection('data/users/'+uid).doc('outpost');
+ const snap=await Promise.race([DB.get(),timeout]);
+ let d=snap&&typeof snap.data==='function'?snap.data():snap;if(snap&&snap.exists===false)d=null;
+ if(d&&d.json&&(S.fresh||(d.at||0)>(S.savedAt||0))){S=JSON.parse(d.json);migrate();SPR.clear();closeP();hud();try{localStorage.setItem('outpost3',d.json)}catch(e){}toast('☁️ Progress restored from cloud save')}
+ dbReady=true;dbDirty=true;flushDb()}catch(e){console.warn('cloud save unavailable',e)}})();
+
+// ================= RULES =================
+const fmt=n=>Math.floor(n);
+const has=n=>S.peak>=n;
+const can=(st,c)=>Object.entries(c).every(([k,v])=>st[k]>=v);
+const pay=(st,c)=>{for(const[k,v]of Object.entries(c))st[k]-=v};
+const costStr=c=>Object.entries(c).map(([k,v])=>RES[k]+v).join(' ');
+const nid=s=>s==='S'?'S':+s;
+const stockOf=id=>id==='S'?S.station:S.planets[id].stock;
+const nodeName=id=>id==='S'?'Station':S.planets[id].name;
+const nodePos=id=>id==='S'?{x:0,y:0}:S.planets[id];
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function hab(p){const n=TYPES[p.type].need;let need=0,have=0;for(const k in n){need+=n[k];have+=Math.min(p.tf[k],n[k])}return need?have/need:1}
+const greenCount=ex=>S.planets.filter(q=>q.colony&&q!==ex&&hab(q)>=1).length;
+function tfCost(p,k){const L=p.tf[k],m=(1+.35*greenCount(p))*(has(200)?.5:1);
+ const c=k==='heat'?{crystal:3+3*L,metal:10+8*L}:k==='air'?{crystal:2+2*L,water:8+6*L}:{water:15+12*L};for(const x in c)c[x]=Math.round(c[x]*m);return c}
+const bpower=(k,lv)=>k==='hub'?3:k==='solar'?SOLAR[lv]:k==='fusion'?15:0;
+const bcap=(k,lv)=>k==='hub'?2:k==='dome'?(lv>=2?20:8):0;
+function power(p){let sup=0,draw=0;for(const t of p.tiles)if(t.b){sup+=bpower(t.b,t.lv);draw+=BUILD[t.b].draw||0}return{sup,draw}}
+const popCap=p=>p.tiles.reduce((a,t)=>a+(t.b?bcap(t.b,t.lv):0),0);
+const adjDomes=(p,i)=>NB[i].filter(j=>p.tiles[j].b==='dome').length;
+const totalPop=()=>S.planets.reduce((a,p)=>a+p.pop,0);
+const rate=()=>has(50)?6:3;
+const isHub=id=>id==='S'||!!S.planets[id].hub;
+const HUBRANGE=()=>200+(S.probeLv-1)*40;
+const hubCost=()=>{const m=Math.pow(1.5,S.planets.filter(p=>p.hub).length);return{metal:Math.round(150*m),crystal:Math.round(40*m),water:Math.round(40*m)}};
+function sites(){return[{id:'S',x:0,y:0,r:S.range,st:S.station,name:'Station'},...S.planets.filter(p=>p.hub).map(p=>({id:p.id,x:p.x,y:p.y,r:HUBRANGE(),st:p.stock,name:p.name+' Hub'}))]}
+function siteFor(p){let best=null,bd=1e9;for(const s of sites()){const d=dist(s,p);if(d<=s.r&&d<bd){bd=d;best=s}}return best}
+const probeCost=(s,p)=>({metal:Math.round(4+dist(s,p)/50)});
+const probeTime=(s,p)=>(1.5+dist(s,p)/35)*1000;
+const colonyTime=(s,p)=>(2+dist(s,p)/22)*1000;
+const routeTrip=r=>dist(nodePos(r.from),nodePos(r.to))/SHUTTLE_SPEED*1000;
+const laneTrip=L=>2000+dist(nodePos(L.from),nodePos(L.to))/LANE_SPEED*1000;
+const probeUpCost=()=>({metal:40*S.probeLv,crystal:8*S.probeLv});
+function bdesc(k,lv,p,i){const B=BUILD[k],a=[];if(B.prod)for(const r in B.prod)a.push('+'+B.prod[r]+RES[r]);const pw=bpower(k,lv);if(pw)a.push('+'+pw+'⚡');if(B.draw)a.push('uses '+B.draw+'⚡');const c=bcap(k,lv);if(c)a.push('houses '+c+' 👥');if(B.range)a.push('+'+B.range+' probe range');
+ let s=a.join(' · ');if(p&&B.prod){const n=Math.min(2,adjDomes(p,i));if(n)s+=' · dome bonus +'+n*50+'%'}return s}
+
+// ================= ICONS =================
+function icon(k,lv){switch(k){
+ case 'hub':return '<rect x="-12" y="7" width="24" height="3" rx="1" fill="#6d7a96"/><path d="M-8 7 L-11 10 M8 7 L11 10" stroke="#cfd8ea" stroke-width="1.6"/><rect x="-8" y="-3" width="16" height="10" rx="2" fill="#dfe7f5"/><rect x="-5" y="-1" width="10" height="3" rx="1" fill="#5fb8ff"/><path d="M-3 -3 L-3 -6 L3 -6 L3 -3" fill="#b9c6e0"/><path d="M0 -6 V-11" stroke="#cfd8ea" stroke-width="1.3"/><circle cx="0" cy="-11.5" r="1.8" fill="#ff6b6b"/>';
+ case 'solar':{let s='<path d="M-2 10 V4 M6 10 V4" stroke="#9aa6c0" stroke-width="1.5"/>';const rows=lv>=3?3:lv>=2?2:1;
+  for(let r=0;r<rows;r++){const y=4-r*6;s+=`<path d="M-11 ${y} L-7 ${y-6} L11 ${y-6} L7 ${y} Z" fill="#2c5ea8" stroke="#9fc4ff" stroke-width=".8"/><path d="M-9 ${y-3} L9 ${y-3} M-3 ${y} L1 ${y-6} M3 ${y} L7 ${y-6}" stroke="#9fc4ff" stroke-width=".5"/>`}return s}
+ case 'mine':return '<rect x="-12" y="8" width="24" height="2.5" fill="#6b5a48"/><path d="M-7 8 L-2 -9 L2 -9 L7 8" fill="none" stroke="#e0b36a" stroke-width="1.8"/><path d="M-5 2 H5 M-3.5 -3.5 H3.5" stroke="#e0b36a" stroke-width="1.3"/><circle cx="0" cy="-9" r="3" fill="none" stroke="#f0d08a" stroke-width="1.5"/><rect x="6" y="3" width="6" height="5" rx="1" fill="#8a6a3a"/><circle cx="7.5" cy="8.5" r="1.3" fill="#333"/><circle cx="10.5" cy="8.5" r="1.3" fill="#333"/><path d="M6.5 3 L8 1 L10 2 L11.5 3" fill="#c9b48a"/>';
+ case 'well':return '<rect x="-12" y="8" width="24" height="2.5" fill="#6d7a96"/><rect x="-10" y="-5" width="10" height="13" rx="4.5" fill="#9fd0f0" stroke="#e6f4ff" stroke-width=".8"/><path d="M-10 0 H0" stroke="#e6f4ff" stroke-width=".7"/><path d="M0 2 H5 V-8" fill="none" stroke="#cfd8ea" stroke-width="2"/><rect x="3" y="-11" width="7" height="4" rx="1" fill="#cfd8ea"/><path d="M8 0 q2 3 0 4 q-2 -1 0 -4" fill="#5fb8ff"/>';
+ case 'drill':return '<rect x="-12" y="8" width="24" height="2.5" fill="#5a4a70"/><path d="M-7 8 L0 -11 L7 8" fill="none" stroke="#d6c4f0" stroke-width="1.7"/><path d="M-4.5 1 H4.5 M-2.5 -5 H2.5" stroke="#d6c4f0" stroke-width="1.2"/><path d="M-3 8 L-1 2 L1 2 L3 8Z" fill="#7a5aa8"/><path d="M8 8 L6 3 L9 -1 L11.5 3 L10 8Z" fill="#c992ff" stroke="#ecd8ff" stroke-width=".6"/><circle cx="0" cy="-11" r="1.6" fill="#ffd86b"/>';
+ case 'farm':return '<rect x="-12" y="8" width="24" height="2.5" fill="#6d7a96"/><path d="M-11 8 V0 A11 9 0 0 1 11 0 V8 Z" fill="rgba(160,240,180,.35)" stroke="#c8f5d2" stroke-width="1.1"/><path d="M-5.5 8 V-6 M0 8 V-9 M5.5 8 V-6 M-11 2 H11" stroke="#c8f5d2" stroke-width=".6"/><path d="M-9 8 q1.5-5 3 0 M-3 8 q1.5-6 3 0 M3 8 q1.5-5 3 0" fill="#4caf6a"/>';
+ case 'dome':{const tall=lv>=2;return `<rect x="-6" y="${tall?-6:-1}" width="3.5" height="${tall?14:9}" fill="#ffd86b"/><rect x="-1.5" y="${tall?-10:-5}" width="3.5" height="${tall?18:13}" fill="#ffeaa8"/><rect x="3" y="${tall?-3:1}" width="3.5" height="${tall?11:7}" fill="#ffd86b"/><path d="M-12 8 A12 ${tall?16:12} 0 0 1 12 8 Z" fill="rgba(160,210,255,.22)" stroke="#bfe3ff" stroke-width="1.3"/><path d="M-6 -2 A10 10 0 0 1 2 ${tall?-11:-8}" stroke="rgba(255,255,255,.6)" stroke-width="1" fill="none"/><rect x="-13" y="8" width="26" height="2.5" rx="1" fill="#cfd8ea"/>`}
+ case 'lab':return '<rect x="-12" y="8" width="24" height="2.5" fill="#6d7a96"/><rect x="-9" y="0" width="18" height="8" fill="#cfd8ea"/><path d="M-8 0 A8 8 0 0 1 8 0Z" fill="#9fb2d8"/><path d="M-1 -7.5 L1 -7.5 L1 0 L-1 0Z" fill="#1d2b55"/><path d="M0 -3 L7 -11" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><rect x="-6" y="3" width="3" height="3" fill="#5fb8ff"/><rect x="3" y="3" width="3" height="3" fill="#5fb8ff"/>';
+ case 'fusion':return '<rect x="-12" y="8" width="24" height="2.5" fill="#6d7a96"/><rect x="-10" y="2" width="20" height="6" fill="#9aa6c0"/><ellipse cx="0" cy="-2" rx="10" ry="6" fill="none" stroke="#ff9f5f" stroke-width="3"/><circle cx="0" cy="-2" r="3" fill="#fff3c0"/><path d="M-10 -2 V2 M10 -2 V2" stroke="#ff9f5f" stroke-width="3"/>';
+}return ''}
+const HUBICON='<circle r="8" fill="none" stroke="#ffd86b" stroke-width="2.5"/><rect x="-13" y="-1" width="26" height="2" fill="#cfd8ea"/><rect x="-13" y="-5" width="5" height="10" fill="#2c5ea8"/><rect x="8" y="-5" width="5" height="10" fill="#2c5ea8"/><circle r="3" fill="#fff"/>';
+
+// ================= GRAPHICS: sprites & background =================
+const hexRGB=h=>{const n=parseInt(h.slice(1),16);return`${n>>16},${(n>>8)&255},${n&255}`};
+function mixc(a,b,t){const pa=parseInt(a.slice(1),16),pb=parseInt(b.slice(1),16),f=s=>((pa>>s)&255)+((((pb>>s)&255)-((pa>>s)&255))*t)|0;return`rgb(${f(16)},${f(8)},${f(0)})`}
+function blob(g,x,y,rad,col,n,r){g.fillStyle=col;for(let i=0;i<n;i++){g.beginPath();g.arc(x+(r()-.5)*rad*1.4,y+(r()-.5)*rad*1.4,rad*(.35+r()*.5),0,7);g.fill()}}
+const SPR=new Map(),SPRURL=new Map();
+function sprKey(p){return p.id+':'+(p.colony?'c'+p.tf.heat+p.tf.air+p.tf.water:'s')}
+function planetSprite(p){const key=sprKey(p);let c=SPR.get(key);if(c)return c;
+ const N=160,R=50,C=N/2;c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),r=rnd(p.id*977+13),T=TYPES[p.type],h=p.colony?hab(p):0;
+ const gc=h>=.5?'110,220,170':hexRGB(T.base);
+ let gr=g.createRadialGradient(C,C,R*.85,C,C,R*1.6);gr.addColorStop(0,`rgba(${gc},.38)`);gr.addColorStop(1,`rgba(${gc},0)`);g.fillStyle=gr;g.fillRect(0,0,N,N);
+ g.save();g.beginPath();g.arc(C,C,R,0,7);g.clip();g.fillStyle=T.base;g.fillRect(0,0,N,N);
+ switch(p.type){
+  case 'rocky':blob(g,C-15,C+10,26,'rgba(255,240,220,.08)',6,r);for(let i=0;i<16;i++){const x=C+(r()-.5)*2*R,y=C+(r()-.5)*2*R,cr=2+r()*9;g.fillStyle='rgba(0,0,0,.2)';g.beginPath();g.arc(x,y,cr,0,7);g.fill();g.strokeStyle='rgba(255,255,255,.14)';g.lineWidth=1.2;g.beginPath();g.arc(x,y,cr,3.5,5.7);g.stroke()}break;
+  case 'icy':for(let i=0;i<12;i++){g.strokeStyle=`rgba(${r()<.5?'255,255,255':'100,140,180'},.5)`;g.lineWidth=.8+r()*2;g.beginPath();const y=C+(r()-.5)*2*R;g.moveTo(C-R,y);g.bezierCurveTo(C-R/2,y+(r()-.5)*30,C+R/2,y+(r()-.5)*30,C+R,y+(r()-.5)*20);g.stroke()}
+   g.fillStyle='rgba(255,255,255,.8)';g.beginPath();g.ellipse(C,C-R,R*.8,R*.3,0,0,7);g.fill();g.beginPath();g.ellipse(C,C+R,R*.6,R*.22,0,0,7);g.fill();break;
+  case 'desert':for(let y=C-R;y<C+R;y+=5){g.fillStyle=`rgba(${r()<.5?'255,220,170':'110,50,15'},${.08+r()*.14})`;g.beginPath();g.moveTo(C-R,y);for(let x=C-R;x<=C+R;x+=8)g.lineTo(x,y+Math.sin(x*.12+y*.7)*3);g.lineTo(C+R,y+7);g.lineTo(C-R,y+7);g.fill()}blob(g,C+12,C-8,14,'rgba(90,40,10,.25)',4,r);break;
+  case 'ocean':for(let i=0;i<9;i++){g.strokeStyle='rgba(140,200,255,.25)';g.lineWidth=2+r()*3;g.beginPath();g.arc(C+(r()-.5)*R*1.6,C+(r()-.5)*R*1.6,8+r()*20,r()*6,r()*6+2);g.stroke()}blob(g,C-14,C-10,10,'#c9b080',3,r);blob(g,C+18,C+14,7,'#c9b080',3,r);break;
+  case 'moon':for(let y=C-R;y<C+R;y+=7+r()*6){const t=r();g.fillStyle=t<.33?'rgba(255,230,255,.22)':t<.66?'rgba(40,10,60,.22)':'rgba(200,150,230,.25)';g.fillRect(C-R,y,R*2,4+r()*6)}
+   g.fillStyle='rgba(255,210,240,.45)';g.beginPath();g.ellipse(C+14,C+12,10,5,0,0,7);g.fill();g.strokeStyle='rgba(120,60,140,.5)';g.lineWidth=1.5;g.stroke();break}
+ if(p.colony){const r2=rnd(p.id*31+7);
+  for(let i=0;i<Math.round(p.tf.water*3);i++)blob(g,C+(r2()-.5)*R*1.5,C+(r2()-.5)*R*1.5,10+r2()*10,'rgba(40,110,200,.85)',4,r2);
+  for(let i=0;i<Math.round(h*10);i++)blob(g,C+(r2()-.5)*R*1.6,C+(r2()-.5)*R*1.6,7+r2()*9,'rgba(76,175,106,.8)',4,r2);
+  if(p.tf.air>=2)for(let i=0;i<7;i++){g.strokeStyle='rgba(255,255,255,.4)';g.lineWidth=2+r2()*3;g.beginPath();g.arc(C+(r2()-.5)*R*1.6,C+(r2()-.5)*R*1.6,8+r2()*16,r2()*6,r2()*6+1.5);g.stroke()}}
+ gr=g.createRadialGradient(C-R*.45,C-R*.45,R*.05,C,C,R*1.08);gr.addColorStop(0,'rgba(255,255,255,.28)');gr.addColorStop(.45,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,15,.72)');g.fillStyle=gr;g.fillRect(0,0,N,N);
+ g.restore();
+ const air=p.colony?p.tf.air:0;g.strokeStyle=air?`rgba(170,215,255,${.25+air*.15})`:'rgba(255,255,255,.12)';g.lineWidth=1+air;g.beginPath();g.arc(C,C,R,0,7);g.stroke();
+ SPR.set(key,c);return c}
+function spriteURL(p){const k=sprKey(p);if(!SPRURL.has(k))SPRURL.set(k,planetSprite(p).toDataURL());return SPRURL.get(k)}
+const NEB=(()=>{const N=1024,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),r=rnd(42);const cols=['90,60,170','40,90,180','160,60,150','30,130,150','70,40,120'];
+ for(let i=0;i<9;i++){const x=r()*N,y=r()*N,rad=140+r()*260,col=cols[i%cols.length],a=.07+r()*.08;
+  for(const dx of[-N,0,N])for(const dy of[-N,0,N]){const gr=g.createRadialGradient(x+dx,y+dy,0,x+dx,y+dy,rad);gr.addColorStop(0,`rgba(${col},${a})`);gr.addColorStop(1,`rgba(${col},0)`);g.fillStyle=gr;g.fillRect(x+dx-rad,y+dy-rad,rad*2,rad*2)}}return c})();
+const SCOL=['#cfe0ff','#fff2d8','#ffd9e6','#d8fff4','#ffffff'];
+const stars=[...Array(260)].map(()=>({x:Math.random()*4000,y:Math.random()*4000,s:Math.random()*1.3+.3,p:Math.random()*.4+.1,ph:Math.random()*6,c:SCOL[(Math.random()*5)|0],big:Math.random()<.07}));
+
+// ================= CAMERA & INPUT =================
+let cam={x:0,y:0,z:1.6},camT=null;
+const pts=new Map();let pinch0=null,moved=false,downAt=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=pts.size>1;downAt={x:e.clientX,y:e.clientY};if(pts.size===2){pinch0=pinchInfo();camT=null}});
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const prev=pts.get(e.pointerId),c=({x:e.clientX,y:e.clientY});
+ if(pts.size===1){if(Math.hypot(c.x-downAt.x,c.y-downAt.y)>8){moved=true;camT=null}if(moved){cam.x-=(c.x-prev.x)/cam.z;cam.y-=(c.y-prev.y)/cam.z}}
+ pts.set(e.pointerId,c);
+ if(pts.size===2&&pinch0){const p=pinchInfo(),nz=Math.max(.3,Math.min(4,pinch0.z*p.d/pinch0.d));
+  const wx=(pinch0.cx-W/2)/pinch0.z+pinch0.camx,wy=(pinch0.cy-H/2)/pinch0.z+pinch0.camy;cam.z=nz;cam.x=wx-(p.cx-W/2)/nz;cam.y=wy-(p.cy-H/2)/nz}});
+function up(e){if(pts.size===1&&!moved)tap(e.clientX,e.clientY);pts.delete(e.pointerId);if(pts.size<2)pinch0=null;if(pts.size===1){downAt={...[...pts.values()][0]};moved=true}}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);pinch0=null});
+function pinchInfo(){const[a,b]=[...pts.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,z:cam.z,camx:cam.x,camy:cam.y}}
+cv.addEventListener('wheel',e=>{e.preventDefault();cam.z=Math.max(.3,Math.min(4,cam.z*(e.deltaY<0?1.1:.9)))},{passive:false});
+const toScreen=(x,y)=>[(x-cam.x)*cam.z+W/2,(y-cam.y)*cam.z+H/2];
+function tap(sx,sy){const wx=(sx-W/2)/cam.z+cam.x,wy=(sy-H/2)/cam.z+cam.y;
+ if(Math.hypot(wx,wy)<30/Math.min(cam.z,1.4)){openStation();return}
+ let best=null,bd=1e9;for(const p of S.planets){const d=Math.hypot(p.x-wx,p.y-wy);if(d<p.size+22/cam.z&&d<bd){bd=d;best=p}}
+ if(best)openPlanet(best);else if(view)closeP()}
+function focus(x,y){const el=$('panel');if(W>H)camT={x:x+el.offsetWidth/2/cam.z,y};else camT={x,y:y+el.offsetHeight/2/cam.z}}
+
+// ================= PANEL =================
+// The panel is rebuilt only when you act. Live numbers update in place, so taps never get lost mid-press.
+let view=null,selTile=null,routeDraft=null,laneDraft=null;
+function render(){if(!view)return;const sc=[...document.querySelectorAll('#pbody .opts')].map(e=>e.scrollTop),ps=$('panel').scrollTop;
+ $('pbody').innerHTML=view.kind==='station'?stationHTML():planetHTML(S.planets[view.id]);
+ document.querySelectorAll('#pbody .opts').forEach((e,i)=>{if(sc[i])e.scrollTop=sc[i]});$('panel').scrollTop=ps}
+function liveUpdate(){
+ document.querySelectorAll('[data-res]').forEach(e=>{e.textContent=RES[e.dataset.res]+' '+fmt(stockOf(nid(e.dataset.node))[e.dataset.res])});
+ document.querySelectorAll('[data-need]').forEach(b=>{b.disabled=!!b.dataset.off||!can(stockOf(nid(b.dataset.node)),JSON.parse(b.dataset.need))});
+ document.querySelectorAll('[data-pop]').forEach(e=>{const p=S.planets[+e.dataset.pop];e.textContent=p.pop+'/'+popCap(p)});
+ document.querySelectorAll('[data-tpop]').forEach(e=>{e.textContent='👥 '+totalPop()});
+ document.querySelectorAll('[data-lane]').forEach(e=>{const L=S.lanes[+e.dataset.lane];if(L)e.textContent=laneStatus(L)});
+ document.querySelectorAll('[data-mission]').forEach(e=>{const m=S.missions.find(m=>m.pid===+e.dataset.mission);if(!m)return;e.firstChild.style.width=Math.min(100,(Date.now()-m.t0)/m.dur*100)+'%';e.nextElementSibling.textContent=Math.max(0,Math.ceil((m.t0+m.dur-Date.now())/1000))+'s remaining'})}
+function need(node,cost,off){return `data-node="${node}" data-need='${JSON.stringify(cost)}' ${off?'data-off="1"':''} ${off||!can(stockOf(node),cost)?'disabled':''}`}
+function openPlanet(p){const keep=view&&view.kind==='planet'&&view.id===p.id;view={kind:'planet',id:p.id,tab:keep?view.tab:'build'};if(!keep)selTile=null;routeDraft=laneDraft=null;render();$('panel').classList.add('open');focus(p.x,p.y)}
+function openStation(){view={kind:'station'};routeDraft=laneDraft=null;render();$('panel').classList.add('open');focus(0,0)}
+function closeP(){$('panel').classList.remove('open');view=null;selTile=null;routeDraft=laneDraft=null}
+$('pclose').onclick=closeP;$('btnHome').onclick=openStation;$('btnCenter').onclick=()=>{camT={x:0,y:0}};
+const cur=()=>S.planets[view.id];
+function chips(node){return Object.keys(RES).map(k=>`<span class="chip" data-node="${node}" data-res="${k}">${RES[k]} ${fmt(stockOf(node)[k])}</span>`).join('')}
+function progress(m){const k=Math.min(1,(Date.now()-m.t0)/m.dur);return `<div class="prog" data-mission="${m.pid}"><i style="width:${k*100}%"></i></div><div class="sub">${Math.max(0,Math.ceil((m.t0+m.dur-Date.now())/1000))}s remaining</div>`}
+function countDep(p){const d={ore:0,ice:0,crystal:0};p.tiles.forEach(t=>{if(d[t.terr]!==undefined)d[t.terr]++});return d}
+function resButtons(kind,sel){return Object.keys(RES).map(k=>`<button class="${sel===k?'on':''}" onclick="draft('${kind}','${k}')">${RES[k]}</button>`).join('')}
+
+function planetHTML(p){const T=TYPES[p.type],m=S.missions.find(m=>m.pid===p.id);
+ if(!p.surveyed){if(m)return `<h2>Unknown world</h2><div class="sub">Probe en route…</div>${progress(m)}`;
+  const st=siteFor(p);if(!st)return `<h2>Unknown world</h2><div class="sub">Out of range. Upgrade probes at the Station, build a Survey Lab, or build a Trade Hub closer to it.</div>`;
+  const c=probeCost(st,p);
+  return `<h2>Unknown world</h2><div class="sub">Within range of ${st.name}</div><button ${need(st.id,c)} onclick="probe(${p.id})">🚀 Launch probe <small>${costStr(c)} from ${st.name} · ${Math.round(probeTime(st,p)/1000)}s flight</small></button>`}
+ if(!p.colony){const dp=countDep(p);
+  const info=`<div class="ph"><img src="${spriteURL(p)}"><h2>${p.name}</h2><span class="sub">${T.name} world</span></div><div class="row"><div>Deposits</div><div>⛏️ ${dp.ore} ore · 🧊 ${dp.ice} ice · 💎 ${dp.crystal} crystal</div></div><div class="row"><div>Terraforming needed</div><div>🔥${T.need.heat} 💨${T.need.air} 💧${T.need.water}</div></div>`;
+  if(m)return `${info}<div class="sub" style="margin-top:10px">Colony ship en route…</div>${progress(m)}`;
+  const st=siteFor(p)||sites()[0];
+  return `${info}<button style="margin-top:12px" ${need(st.id,COLONY)} onclick="colonize(${p.id})">🛸 Launch colony ship <small>${costStr(COLONY)} from ${st.name} · ${Math.round(colonyTime(st,p)/1000)}s flight</small></button><div class="hint">Lands a Colony Hub with starter supplies (🔩25 💧10 💎3 🌾5).</div>`}
+ const pw=power(p),h=Math.round(hab(p)*100),eff=pw.draw?Math.min(1,pw.sup/pw.draw):1;
+ let s=`<div class="ph"><img src="${spriteURL(p)}"><h2>${p.name}${p.hub?' 🛰️':''}</h2><span class="sub">${T.name} · ${h}% habitable · 👥 <span data-pop="${p.id}">${p.pop}/${popCap(p)}</span></span></div><div class="chips">${chips(p.id)}<span class="chip ${pw.draw>pw.sup?'warn':''}">⚡ ${pw.draw}/${pw.sup}</span></div>`;
+ if(eff<1)s+=`<div class="warnbox">⚠ Not enough power: buildings are running at ${Math.round(eff*100)}%. Build or upgrade Solar Fields.</div>`;
+ s+=`<div class="tabs">${[['build','Build'],['terra','Terraform'],['supply','Supply'],['hub','Trade Hub']].map(([k,l])=>`<button class="${view.tab===k?'on':''}" onclick="setTab('${k}')">${l}</button>`).join('')}</div>`;
+ if(view.tab==='build')s+=`<div class="bw"><svg class="hexes" viewBox="-92 -86 184 172">${hexSVG(p)}</svg><div class="opts">${tileOpts(p)}</div></div>`;
+ else if(view.tab==='terra'){const g=greenCount(p);
+  s+=Object.entries(LEVERS).map(([k,L])=>{const lv=p.tf[k],nd=T.need[k],c=tfCost(p,k);
+   return `<div class="row"><div>${L} <small>${nd===0?'not needed here':lv>=nd?'✓ done':'needs level '+nd}</small><div class="lv">${[0,1,2].map(i=>`<i class="${i<lv?'on':''} ${i<nd?'need':''}"></i>`).join('')}</div></div><button ${need(p.id,c,lv>=3)} onclick="terra('${k}')">${lv>=3?'Max':'+ '+costStr(c)}</button></div>`}).join('');
+  s+=`<div class="hint">Farms need 50% habitable and Domes need 100%. Costs come from this world's stock, so ship in what's missing.${g?` Costs are ${Math.round(g*35)}% higher because you already have ${g} habitable world${g>1?'s':''}.`:''}</div>`}
+ else if(view.tab==='supply')s+=supplyHTML(p.id);
+ else s+=hubHTML(p);
+ return s}
+
+const HS=20,SQ3=Math.sqrt(3);
+const HEXPTS=[0,1,2,3,4,5].map(i=>{const a=Math.PI/180*(60*i-30);return (HS*.95*Math.cos(a)).toFixed(1)+','+(HS*.95*Math.sin(a)).toFixed(1)}).join(' ');
+const DEPMARK={ore:'<circle cx="-4" cy="2" r="3.2" fill="#a08a6a"/><circle cx="3.5" cy="-1.5" r="2.6" fill="#b89c74"/><circle cx="2" cy="5" r="1.9" fill="#8a7458"/>',ice:'<path d="M-6 5 L-2.5 -6 L1 5Z M0 5 L4 -3 L7 5Z" fill="#fff" opacity=".9"/>',crystal:'<path d="M-4 6 L-6.5 -1 L-3 -7.5 L0 -1 Z M1 6 L0 -3 L4 -8.5 L6.5 -2 Z" fill="#e0b8ff" stroke="#fff" stroke-width=".4"/>'};
+const HEXDEFS='<defs><linearGradient id="bev" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient><radialGradient id="hglow"><stop offset="0" stop-color="#5fd4b0" stop-opacity=".18"/><stop offset="1" stop-color="#5fd4b0" stop-opacity="0"/></radialGradient></defs>';
+function hexSVG(p){const h=hab(p),T=TYPES[p.type];
+ return HEXDEFS+'<circle r="90" fill="url(#hglow)"/>'+p.tiles.map((t,i)=>{const[q,r]=HEX[i],x=HS*SQ3*(q+r/2),y=HS*1.5*r,sel=selTile===i;
+ const fill=t.terr==='plain'?mixc(T.base,'#4caf6a',Math.min(1,h*(.8+((i*37)%10)/50))):TERR[t.terr];
+ const bonus=t.b&&BUILD[t.b].prod&&adjDomes(p,i)>0;
+ const deco=!t.b&&t.terr==='plain'?(h>=.5?'<path d="M-6 6 l1.5-4 l1.5 4 M3 -3 l1.2-3.5 l1.2 3.5 M-2 -6 l1-3 l1 3" stroke="#bff0c8" stroke-width=".9" fill="none" opacity=".7"/>':'<circle cx="-5" cy="4" r="1.2" fill="rgba(0,0,0,.25)"/><circle cx="4" cy="-3" r="1" fill="rgba(0,0,0,.2)"/>'):'';
+ return `<g class="t" transform="translate(${x.toFixed(1)},${y.toFixed(1)})" onclick="pickTile(${i})"><polygon points="${HEXPTS}" fill="${fill}"/><polygon points="${HEXPTS}" fill="url(#bev)" stroke="${sel?'#fff':'rgba(0,0,0,.35)'}" stroke-width="${sel?2.4:1}" pointer-events="none"/>${deco}${t.b?`<g transform="scale(.82)">${icon(t.b,t.lv)}</g>`:(DEPMARK[t.terr]||'')}${bonus?'<circle cx="10" cy="-10" r="3" fill="#ffd86b" stroke="#000" stroke-width=".5"/>':''}</g>`}).join('')}
+function tileOpts(p){if(selTile===null)return `<div class="hint"><b>Tap a hex to build.</b><br><br>⛏️ Mines go on ore, 🧊 Ice Wells on ice, 💎 Drills on crystal. Everything else goes on open ground.<br><br>Most buildings draw ⚡ power. Domes house colonists and give +50% output to the buildings next to them (shown by a ● dot).<br><br>Production arrives every 3 seconds.</div>`;
+ const t=p.tiles[selTile];
+ if(t.b){const B=BUILD[t.b];let s=`<div class="seltile"><svg viewBox="-14 -14 28 28" width="46" height="46">${icon(t.b,t.lv)}</svg><div><b>${B.name}${t.lv>1?' Lv'+t.lv:''}</b><div class="sub">${t.b==='hub'?'+3⚡ · houses 2 👥':bdesc(t.b,t.lv,p,selTile)}</div></div></div>`;
+  const nx=t.lv+1,uc=UPG[t.b]&&UPG[t.b][nx];
+  if(uc){const lock=(t.b==='solar'&&nx===3&&!has(10))?10:(t.b==='dome'&&!has(100))?100:0;
+   s+=`<button class="wide" ${need(p.id,uc,lock)} onclick="upgrade()">⬆ Upgrade to Lv${nx} <small>${lock?'Unlocks at '+lock+' colonists':costStr(uc)+' → '+bdesc(t.b,nx)}</small></button>`}
+  if(t.b!=='hub')s+=`<button class="wide ghost" onclick="demolish()">Remove</button>`;return s}
+ const h=hab(p);let s=`<div class="sub">${TERRNAME[t.terr]}: choose a building</div>`;
+ for(const k in BUILD){const B=BUILD[k];if(B.terr!==t.terr)continue;let why='';
+  if(B.unlock&&!has(B.unlock))why=`Unlocks at ${B.unlock} colonists`;else if(B.hab&&h<B.hab)why=`Needs ${Math.round(B.hab*100)}% habitable`;
+  s+=`<button class="bopt" ${need(p.id,B.cost,why)} onclick="build('${k}')"><svg viewBox="-14 -14 28 28" width="38" height="38" style="flex:none">${icon(k,1)}</svg><span><b>${B.name}</b><small>${why||costStr(B.cost)}</small><small>${bdesc(k,1)}</small></span></button>`}
+ return s}
+function supplyHTML(id){const out=S.routes.map((r,i)=>({r,i})).filter(o=>o.r.from===id),inc=S.routes.filter(r=>r.to===id);
+ let s=`<div class="sub">Supply shuttles launch up to ${rate()} every cycle but only reach ${ROUTE_RANGE} away. For long hauls, use Trade Hub freighters.</div>`;
+ s+=out.map(({r,i})=>`<div class="row"><div>${RES[r.res]} → ${nodeName(r.to)} <small>${r.last?'shipping '+r.last+' per cycle':'waiting for stock'} · ${Math.round(routeTrip(r)/1000)}s trip</small></div><button class="ghost" onclick="delRoute(${i})">✕</button></div>`).join('')||'<div class="sub">No outgoing shuttle routes.</div>';
+ if(inc.length)s+=`<div class="sub" style="margin-top:6px">Incoming: ${inc.map(r=>RES[r.res]+' from '+nodeName(r.from)).join(', ')}</div>`;
+ const here=nodePos(id),dests=[...(id==='S'?[]:['S']),...S.planets.filter(q=>q.colony&&q.id!==id).map(q=>q.id)].map(d=>({d,km:dist(here,nodePos(d))})).sort((a,b)=>a.km-b.km);
+ s+=`<div class="sub" style="margin-top:10px">New shuttle route: what to send?</div><div class="rrow">${resButtons('route',routeDraft)}</div>`;
+ if(routeDraft)s+=dests.length?`<div class="sub">Send it where?</div><div class="rrow">${dests.map(({d,km})=>`<button ${km>ROUTE_RANGE?'disabled':''} onclick="addRoute('${d}')">${nodeName(d)}<small>${km>ROUTE_RANGE?'too far':Math.round(km/SHUTTLE_SPEED)+'s trip'}</small></button>`).join('')}</div>`:'<div class="sub">Colonize another world first.</div>';
+ return s}
+function laneStatus(L){const left=Math.max(0,Math.ceil((L.t0+L.dur-Date.now())/1000));return L.ph==='out'?`Carrying ${RES[L.res]}${L.load}, arrives in ${left}s`:L.ph==='back'?`Returning empty, ${left}s`:`Docked, waiting for ${RES[L.res]}`}
+function lanesHTML(id){const mine=S.lanes.map((L,i)=>({L,i})).filter(o=>o.L.from===id);
+ let s=`<h3>🚀 Freighters from ${nodeName(id)}</h3><div class="sub">Freighters fly between Trade Hubs at any distance. Each one fills its hold, delivers, flies back, and repeats.</div>`;
+ s+=mine.map(({L,i})=>{const nx=L.lv+1,uc=nx<CAP.length?laneUpCost(L.lv):null;return `<div class="row"><div>${RES[L.res]} → ${nodeName(L.to)} <small>Hold ${CAP[L.lv]} · Lv${L.lv}</small><small data-lane="${i}">${laneStatus(L)}</small></div><div class="rbtns">${uc?`<button ${need(id,uc)} onclick="laneUpgrade(${i})">⬆ Hold ${CAP[nx]}<small>${costStr(uc)}</small></button>`:'<small>Max hold</small>'}<button class="ghost" onclick="delLane(${i})">✕</button></div></div>`}).join('')||'<div class="sub">No freighters yet.</div>';
+ const dests=['S',...S.planets.filter(q=>q.hub).map(q=>q.id)].filter(d=>d!==id);
+ s+=`<div class="sub" style="margin-top:8px">New freighter (${costStr(LANE_NEW)}, hold ${CAP[1]}): what cargo?</div><div class="rrow">${resButtons('lane',laneDraft)}</div>`;
+ if(laneDraft)s+=dests.length?`<div class="sub">To which hub?</div><div class="rrow">${dests.map(d=>`<button ${need(id,LANE_NEW)} onclick="addLane('${d}')">${nodeName(d)}<small>${Math.round(laneTrip({from:id,to:d})/1000)}s each way</small></button>`).join('')}</div>`:'<div class="sub">Build a Trade Hub on another world first.</div>';
+ return s}
+function hubHTML(p){
+ if(p.hub)return `<div class="seltile"><svg viewBox="-14 -14 28 28" width="48" height="48">${HUBICON}</svg><div><b>${p.name} Trade Hub</b><div class="sub">Operational · probe range ${HUBRANGE()} · launch site</div></div></div>${lanesHTML(p.id)}`;
+ const c=hubCost(),lock=!has(10);
+ return `<div class="hint" style="margin-bottom:8px">A Trade Hub is a freight station in orbit around this world. Supply shuttles only reach ${ROUTE_RANGE}, so Trade Hubs are how materials cross the galaxy.<br><br>• Run <b>freighters</b> to the Station or any other Trade Hub, at any distance. You can upgrade each freighter's hold up to ${CAP[CAP.length-1]}.<br>• Its own probe range of ${HUBRANGE()}, plus a launch site for probes and colony ships<br><br>Each hub costs 50% more than the last.</div>
+ <button class="wide" ${need(p.id,c,lock)} onclick="buildHub()">🛰️ Build Trade Hub <small>${lock?'Unlocks at 10 colonists':costStr(c)+" from this world's stock"}</small></button>`}
+function stationHTML(){const c=probeUpCost();
+ return `<h2>🛰️ Outpost Station</h2><div class="sub">Home base and the first trade hub. Probes and colony ships launch from here using Station stock.</div><div class="chips">${chips('S')}</div>
+ <div class="goal"><b data-tpop>👥 ${totalPop()}</b> colonists <small style="color:#93a3cc">(best: ${S.peak})</small><div class="miles">${MILES.map(m=>`<div class="${has(m.pop)?'done':''}">${has(m.pop)?'✓':'○'} ${m.pop}: ${m.txt}</div>`).join('')}</div></div>
+ <div class="row"><div>Probe range<small>${S.range} · level ${S.probeLv}</small></div><button ${need('S',c)} onclick="upProbe()">Upgrade ${costStr(c)}</button></div>
+ <div class="row"><div>Salvage debris<small>Emergency scrap if you get stuck</small></div><button onclick="salvage()">+🔩3</button></div>
+ <h3>Shuttle routes from Station</h3>${supplyHTML('S')}
+ ${lanesHTML('S')}
+ <h3>Save</h3><div class="sub">${dbReady?'☁️ Cloud save is on. Progress is kept even if your browser clears storage.':'Saved on this device. Use Copy backup code now and then to keep a copy safe.'}</div>
+ <div class="rrow"><button class="ghost" onclick="exportSave()">Copy backup code</button><button class="ghost" onclick="importSave()">Restore backup</button><button class="ghost" onclick="newGalaxy()">New galaxy</button></div>`}
+
+// ================= ACTIONS =================
+function probe(id){const p=S.planets[id],st=siteFor(p);if(!st)return;const c=probeCost(st,p);if(!can(st.st,c)||S.missions.some(m=>m.pid===id))return;pay(st.st,c);S.missions.push({kind:'probe',pid:id,t0:Date.now(),dur:probeTime(st,p),sx:st.x,sy:st.y});after()}
+function colonize(id){const p=S.planets[id],st=siteFor(p)||sites()[0];if(!can(st.st,COLONY)||S.missions.some(m=>m.pid===id))return;pay(st.st,COLONY);S.missions.push({kind:'colony',pid:id,t0:Date.now(),dur:colonyTime(st,p),sx:st.x,sy:st.y});after()}
+function finish(m){const p=S.planets[m.pid];if(!p)return;
+ if(m.kind==='probe'){p.surveyed=true;S.station.metal+=3;toast(`📡 Probe reached ${p.name}: a ${TYPES[p.type].name} world`)}
+ else{p.colony=true;p.tiles[CENTER].b='hub';p.tiles[CENTER].lv=1;p.stock={metal:25,water:10,crystal:3,food:5};toast(`🛸 Colony founded on ${p.name}!`)}
+ pulse(p);hud();save();if(view&&view.kind==='planet'&&view.id===p.id)render();else liveUpdate()}
+function pickTile(i){selTile=selTile===i?null:i;render()}
+function build(k){const p=cur(),t=p.tiles[selTile],B=BUILD[k];if(!t||t.b||!can(p.stock,B.cost))return;pay(p.stock,B.cost);t.b=k;t.lv=1;if(B.range){S.range+=B.range;checkExpand();toast('🔭 Probe range extended')}pulse(p);after()}
+function upgrade(){const p=cur(),t=p.tiles[selTile],c=UPG[t.b]&&UPG[t.b][t.lv+1];if(!c||!can(p.stock,c))return;pay(p.stock,c);t.lv++;pulse(p);after()}
+function demolish(){const p=cur(),t=p.tiles[selTile];if(BUILD[t.b].range)S.range-=BUILD[t.b].range;t.b=null;t.lv=0;after()}
+function terra(k){const p=cur(),c=tfCost(p,k);if(p.tf[k]>=3||!can(p.stock,c))return;pay(p.stock,c);p.tf[k]++;if(hab(p)>=1&&!p.greenNote){p.greenNote=1;toast(`🌍 ${p.name} is fully habitable! Domes can now be built.`)}pulse(p);after()}
+function setTab(t){view.tab=t;routeDraft=laneDraft=null;render()}
+function draft(kind,k){if(kind==='route')routeDraft=routeDraft===k?null:k;else laneDraft=laneDraft===k?null:k;render()}
+const here=()=>view.kind==='station'?'S':view.id;
+function addRoute(d){const to=nid(d),from=here();if(dist(nodePos(from),nodePos(to))>ROUTE_RANGE)return;
+ if(!S.routes.some(r=>r.from===from&&r.to===to&&r.res===routeDraft))S.routes.push({from,to,res:routeDraft,last:0,q:[]});routeDraft=null;toast('🚚 Shuttle route created');after()}
+function delRoute(i){const r=S.routes[i];for(const q of r.q)stockOf(r.to)[r.res]+=q.n;S.routes.splice(i,1);after()}
+function addLane(d){const to=nid(d),from=here(),st=stockOf(from);if(!can(st,LANE_NEW))return;pay(st,LANE_NEW);S.lanes.push({from,to,res:laneDraft,lv:1,ph:'idle',t0:0,dur:0,load:0});laneDraft=null;toast('🚀 Freighter launched');after()}
+function laneUpgrade(i){const L=S.lanes[i],c=laneUpCost(L.lv),st=stockOf(L.from);if(L.lv>=CAP.length-1||!can(st,c))return;pay(st,c);L.lv++;toast(`🚀 Freighter hold upgraded to ${CAP[L.lv]}`);after()}
+function delLane(i){const L=S.lanes[i];if(L.ph==='out')stockOf(L.to)[L.res]+=L.load;S.lanes.splice(i,1);after()}
+function buildHub(){const p=cur(),c=hubCost();if(p.hub||!has(10)||!can(p.stock,c))return;pay(p.stock,c);p.hub=true;checkExpand();toast('🛰️ Trade Hub online above '+p.name+'!');pulse(p);after()}
+function upProbe(){const c=probeUpCost();if(!can(S.station,c))return;pay(S.station,c);S.probeLv++;S.range+=80;checkExpand();toast('📡 Probe range extended');after()}
+function salvage(){S.station.metal+=3;hud();save();liveUpdate()}
+function newGalaxy(){if(confirm('Start a new galaxy? This erases your progress.')){newGame();S.fresh=false;SPR.clear();SPRURL.clear();save();flushDb();closeP();hud()}}
+function exportSave(){const code=btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(code).then(()=>toast('📋 Backup code copied. Paste it into Notes to keep it.'),()=>prompt('Copy this backup code:',code));else prompt('Copy this backup code:',code)}
+function importSave(){const code=prompt('Paste your backup code:');if(!code)return;try{const d=JSON.parse(decodeURIComponent(escape(atob(code.trim()))));if(!d.planets)throw 0;S=d;S.fresh=false;migrate();SPR.clear();SPRURL.clear();save();flushDb();closeP();hud();toast('✅ Backup restored')}catch(e){toast('That backup code did not work')}}
+function reach(){return Math.max(...sites().map(s=>Math.hypot(s.x,s.y)+s.r))}
+function checkExpand(){let g=0;while(reach()>S.maxGen-250&&g++<20)genPlanets(S.maxGen+400)}
+function after(){S.fresh=false;hud();save();render()}
+function toast(m){const t=$('toast');t.textContent=m;t.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.opacity=0,2600)}
+function hud(){$('hud').innerHTML=`<span class="lbl">STATION</span>${chips('S')}<span class="chip" data-tpop>👥 ${totalPop()}</span>`}
+let lastErr=0;function oops(e){console.error(e);if(Date.now()-lastErr>15000){lastErr=Date.now();toast('Recovered from a hiccup. Your progress is saved.')}}
+
+// ================= ECONOMY =================
+function tick(){
+ for(const p of S.planets){if(!p.colony)continue;const pw=power(p),eff=pw.draw?Math.min(1,pw.sup/pw.draw):1;
+  p.tiles.forEach((t,i)=>{if(!t.b)return;const B=BUILD[t.b];if(!B.prod)return;const bonus=1+.5*Math.min(2,adjDomes(p,i));for(const k in B.prod)p.stock[k]+=B.prod[k]*eff*bonus});
+  if(p.pop<popCap(p)&&p.stock.food>=1){p.pop++;p.stock.food-=1}}
+ for(const r of S.routes){const a=stockOf(r.from),n=Math.min(rate(),Math.floor(a[r.res]));if(n>0){a[r.res]-=n;r.q.push({n,t0:Date.now(),dur:routeTrip(r)})}r.last=n}
+ const before=S.peak;S.peak=Math.max(S.peak,totalPop());let unlocked=false;for(const m of MILES)if(before<m.pop&&S.peak>=m.pop){toast('🎉 Unlocked: '+m.txt);unlocked=true}
+ hud();save();if(unlocked)render();else liveUpdate()}
+function laneStep(L,now){for(let g=0;g<6;g++){
+ if(L.ph==='idle'){const st=stockOf(L.from),n=Math.min(CAP[L.lv],Math.floor(st[L.res]));if(n<1)return;st[L.res]-=n;L.load=n;L.ph='out';L.t0=now;L.dur=laneTrip(L)}
+ else if(now>=L.t0+L.dur){if(L.ph==='out'){stockOf(L.to)[L.res]+=L.load;L.load=0;L.ph='back'}else L.ph='idle';L.t0+=L.dur}
+ else return}}
+setInterval(()=>{try{tick()}catch(e){oops(e)}},3000);
+setInterval(()=>{try{liveUpdate()}catch(e){}},500);
+
+// ================= RENDER =================
+const pulses=[];function pulse(p){pulses.push({x:p.x,y:p.y,t:0})}
+function drawStation(ox,oy,t){const s=13*Math.max(.6,cam.z);cx.save();cx.translate(ox,oy);
+ let g=cx.createRadialGradient(0,0,0,0,0,s*4);g.addColorStop(0,'rgba(120,190,255,.3)');g.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=g;cx.beginPath();cx.arc(0,0,s*4,0,7);cx.fill();
+ cx.fillStyle='#8f9bb8';cx.fillRect(-s*3.5,-s*.08,s*7,s*.16);
+ for(const dir of[-1,1])for(const yy of[-1,1]){const x0=dir>0?s*1.7:-s*3.5,y0=yy>0?s*.18:-s*.98;const pg=cx.createLinearGradient(x0,y0,x0+s*1.8,y0+s*.8);pg.addColorStop(0,'#2a62b8');pg.addColorStop(1,'#163a78');cx.fillStyle=pg;cx.fillRect(x0,y0,s*1.8,s*.8);
+  cx.strokeStyle='#8fb8ff';cx.lineWidth=.6;cx.strokeRect(x0,y0,s*1.8,s*.8);cx.beginPath();for(let k=1;k<4;k++){cx.moveTo(x0+k*s*.45,y0);cx.lineTo(x0+k*s*.45,y0+s*.8)}cx.stroke()}
+ const arms=Math.min(6,S.probeLv+1);for(let i=0;i<arms;i++){const a=Math.PI/2+(i-(arms-1)/2)*.45*(i%2?1:-1)+(i%2?Math.PI:0);cx.save();cx.rotate(a);cx.fillStyle='#b8c4dc';cx.fillRect(-s*.09,s*.5,s*.18,s*1.5);cx.fillStyle='#dfe7f5';cx.fillRect(-s*.25,s*1.9,s*.5,s*.35);
+  cx.fillStyle=Math.sin(t*3+i*1.7)>.2?'#ff6b6b':'#552222';cx.beginPath();cx.arc(0,s*2.35,s*.1,0,7);cx.fill();cx.restore()}
+ cx.save();cx.rotate(t*.25);cx.strokeStyle='#aebfdc';cx.lineWidth=s*.32;cx.beginPath();cx.arc(0,0,s*1.25,0,7);cx.stroke();
+ cx.strokeStyle='#e8eefc';cx.lineWidth=s*.08;cx.beginPath();cx.arc(0,0,s*1.25,0,7);cx.stroke();
+ cx.strokeStyle='#8f9bb8';cx.lineWidth=s*.1;for(let i=0;i<4;i++){cx.rotate(Math.PI/2);cx.beginPath();cx.moveTo(s*.5,0);cx.lineTo(s*1.1,0);cx.stroke()}
+ for(let i=0;i<8;i++){cx.rotate(Math.PI/4);cx.fillStyle=i%2?'#ffd86b':'#9fd8ff';cx.fillRect(s*1.17,-s*.05,s*.16,s*.1)}cx.restore();
+ g=cx.createRadialGradient(-s*.15,-s*.15,0,0,0,s*.6);g.addColorStop(0,'#ffffff');g.addColorStop(1,'#6f97d8');cx.fillStyle=g;cx.beginPath();cx.arc(0,0,s*.55,0,7);cx.fill();
+ cx.fillStyle='#5fd4b0';cx.beginPath();cx.arc(0,0,s*.18,0,7);cx.fill();cx.restore();
+ if(cam.z>.7){cx.fillStyle='#c9d6f5';cx.font='600 12px system-ui';cx.textAlign='center';cx.textBaseline='top';cx.fillText('Outpost Station',ox,oy+s*2.7)}}
+function drawShip(x,y,ang,kind,col){cx.save();cx.translate(x,y);cx.rotate(ang);
+ cx.fillStyle=`rgba(${col},.35)`;cx.beginPath();cx.moveTo(-6,0);cx.lineTo(-17-Math.random()*4,-2.5);cx.lineTo(-17-Math.random()*4,2.5);cx.fill();
+ cx.fillStyle=kind==='probe'?'#dffaf1':'#fff3cf';cx.beginPath();if(kind==='probe'){cx.moveTo(7,0);cx.lineTo(-5,-4);cx.lineTo(-3,0);cx.lineTo(-5,4)}else{cx.moveTo(9,0);cx.lineTo(2,-5);cx.lineTo(-7,-5);cx.lineTo(-7,5);cx.lineTo(2,5)}cx.fill();cx.restore()}
+function drawFreighter(x,y,ang,cargo){cx.save();cx.translate(x,y);cx.rotate(ang);
+ cx.fillStyle='rgba(255,200,110,.35)';cx.beginPath();cx.moveTo(-10,-3);cx.lineTo(-22-Math.random()*5,0);cx.lineTo(-10,3);cx.fill();
+ cx.fillStyle='#cfd8ea';cx.beginPath();cx.moveTo(12,0);cx.lineTo(6,-4);cx.lineTo(-10,-4);cx.lineTo(-10,4);cx.lineTo(6,4);cx.closePath();cx.fill();
+ cx.fillStyle='#5fb8ff';cx.fillRect(6,-1.5,3,3);
+ if(cargo){cx.fillStyle=RCOL[cargo];cx.fillRect(-8,-7,12,3.5);cx.fillRect(-8,3.5,12,3.5)}cx.restore()}
+function bez(a,b,k,bow){const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,cxp=mx-dy/L*L*bow,cyp=my+dx/L*L*bow,u=1-k;
+ return[u*u*a[0]+2*u*k*cxp+k*k*b[0],u*u*a[1]+2*u*k*cyp+k*k*b[1],cxp,cyp]}
+function draw(){const t=performance.now()/1000,now=Date.now();cx.setTransform(DPR,0,0,DPR,0,0);
+ if(camT){cam.x+=(camT.x-cam.x)*.15;cam.y+=(camT.y-cam.y)*.15;if(Math.hypot(camT.x-cam.x,camT.y-cam.y)<.5)camT=null}
+ // simulation steps
+ for(const m of [...S.missions])if(now>=m.t0+m.dur){S.missions.splice(S.missions.indexOf(m),1);finish(m)}
+ for(const r of S.routes)while(r.q.length&&now>=r.q[0].t0+r.q[0].dur)stockOf(r.to)[r.res]+=r.q.shift().n;
+ for(const L of S.lanes)laneStep(L,now);
+ // background
+ const bg=cx.createRadialGradient(W*.4,H*.45,0,W/2,H/2,Math.max(W,H));bg.addColorStop(0,'#111b40');bg.addColorStop(1,'#03050c');cx.fillStyle=bg;cx.fillRect(0,0,W,H);
+ const nx=-((cam.x*.06)%1024+1024)%1024,ny=-((cam.y*.06)%1024+1024)%1024;for(let x=nx;x<W;x+=1024)for(let y=ny;y<H;y+=1024)cx.drawImage(NEB,x,y);
+ for(const s of stars){const px=((s.x-cam.x*s.p)%W+W)%W,py=((s.y-cam.y*s.p)%H+H)%H,a=.35+.35*Math.sin(t*1.3+s.ph);cx.globalAlpha=a;cx.fillStyle=s.c;
+  if(s.big){cx.fillRect(px-.8,py-.8,1.8,1.8);cx.globalAlpha=a*.5;cx.fillRect(px-4,py-.25,8,.5);cx.fillRect(px-.25,py-4,.5,8)}else cx.fillRect(px,py,s.s,s.s)}
+ cx.globalAlpha=1;
+ const[ox,oy]=toScreen(0,0);
+ for(const st of sites()){const[sx,sy]=toScreen(st.x,st.y),hb=st.id!=='S';cx.strokeStyle=hb?'rgba(255,216,107,.35)':'rgba(95,212,176,.35)';cx.setLineDash([6,8]);cx.lineWidth=1.5;cx.beginPath();cx.arc(sx,sy,st.r*cam.z,0,7);cx.stroke();cx.setLineDash([]);cx.fillStyle=hb?'rgba(255,216,107,.025)':'rgba(95,212,176,.03)';cx.fill()}
+ // freight lanes (curved, gold)
+ S.lanes.forEach((L,i)=>{const a=nodePos(L.from),b=nodePos(L.to),A=toScreen(a.x,a.y),B=toScreen(b.x,b.y),bow=.12*(i%2?1:-1);
+  const c=bez(A,B,.5,bow);cx.strokeStyle='rgba(255,200,110,.28)';cx.lineWidth=2;cx.setLineDash([10,6]);cx.beginPath();cx.moveTo(A[0],A[1]);cx.quadraticCurveTo(c[2],c[3],B[0],B[1]);cx.stroke();cx.setLineDash([]);
+  let k=0,cargo=null;if(L.ph==='out'){k=Math.min(1,(now-L.t0)/L.dur);cargo=L.res}else if(L.ph==='back')k=1-Math.min(1,(now-L.t0)/L.dur);
+  const p1=bez(A,B,k,bow),p2=bez(A,B,Math.min(1,k+.01),bow);let ang=Math.atan2(p2[1]-p1[1],p2[0]-p1[0]);if(L.ph==='back')ang+=Math.PI;
+  if(L.ph!=='idle'){drawFreighter(p1[0],p1[1],ang,cargo);if(cargo&&cam.z>.6){cx.fillStyle='#ffe7b8';cx.font='600 10px system-ui';cx.textAlign='center';cx.textBaseline='bottom';cx.fillText(RES[cargo]+L.load,p1[0],p1[1]-10)}}});
+ // shuttle routes
+ S.routes.forEach((r,i)=>{const a=nodePos(r.from),b=nodePos(r.to),[ax,ay]=toScreen(a.x,a.y),[bx,by]=toScreen(b.x,b.y),off=(i%3-1)*4;
+  const nx2=-(by-ay),ny2=bx-ax,L=Math.hypot(nx2,ny2)||1,dx=nx2/L*off,dy=ny2/L*off;
+  cx.strokeStyle=RCOL[r.res];cx.globalAlpha=.3;cx.lineWidth=1.5;cx.beginPath();cx.moveTo(ax+dx,ay+dy);cx.lineTo(bx+dx,by+dy);cx.stroke();cx.globalAlpha=1;
+  for(const q of r.q){const k=Math.min(1,(now-q.t0)/q.dur),x=ax+dx+(bx-ax)*k,y=ay+dy+(by-ay)*k;cx.fillStyle=RCOL[r.res];cx.globalAlpha=.25;cx.beginPath();cx.arc(x,y,5,0,7);cx.fill();cx.globalAlpha=1;cx.beginPath();cx.arc(x,y,2.8,0,7);cx.fill()}});
+ // missions
+ for(const m of S.missions){const p=S.planets[m.pid],k=Math.min(1,(now-m.t0)/m.dur),[px,py]=toScreen(p.x,p.y),[sx0,sy0]=toScreen(m.sx,m.sy),col=m.kind==='probe'?'95,212,176':'255,216,107';
+  cx.setLineDash([3,6]);cx.strokeStyle=`rgba(${col},.55)`;cx.lineWidth=1.5;cx.beginPath();cx.moveTo(sx0,sy0);cx.lineTo(px,py);cx.stroke();cx.setLineDash([]);
+  const sx=sx0+(px-sx0)*k,sy=sy0+(py-sy0)*k;drawShip(sx,sy,Math.atan2(py-sy0,px-sx0),m.kind,col);
+  cx.fillStyle='#dfe7f5';cx.font='600 11px system-ui';cx.textAlign='center';cx.textBaseline='bottom';cx.fillText(Math.ceil((m.t0+m.dur-now)/1000)+'s',sx,sy-9)}
+ // planets
+ for(const p of S.planets){const[px,py]=toScreen(p.x,p.y),r=p.size*cam.z;if(px<-80||py<-80||px>W+80||py>H+80)continue;
+  if(!p.surveyed){const g=cx.createRadialGradient(px-r*.3,py-r*.3,0,px,py,r);g.addColorStop(0,'rgba(120,135,175,.35)');g.addColorStop(1,'rgba(40,50,80,.35)');cx.fillStyle=g;cx.beginPath();cx.arc(px,py,r,0,7);cx.fill();cx.strokeStyle='rgba(180,195,235,.35)';cx.lineWidth=1;cx.stroke();cx.fillStyle='rgba(210,220,245,.75)';cx.font=`600 ${Math.max(10,r)}px system-ui`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText('?',px,py+1);continue}
+  const spr=planetSprite(p);cx.drawImage(spr,px-r*1.6,py-r*1.6,r*3.2,r*3.2);
+  if(p.colony){const lights=p.tiles.filter(x=>x.b).length;cx.fillStyle='#ffd86b';for(let k=0;k<Math.min(9,lights);k++){const a=k*2.4,rr=r*.55*((k%3)/3+.3);cx.globalAlpha=.6+.4*Math.sin(t*2+k);cx.beginPath();cx.arc(px+Math.cos(a)*rr+r*.15,py+Math.sin(a)*rr+r*.15,1.3,0,7);cx.fill()}cx.globalAlpha=1}
+  if(p.hub){const a=t*.4,o=r+14*Math.max(.7,cam.z),hx=px+Math.cos(a)*o,hy=py+Math.sin(a)*o,s=5.5*Math.max(.7,cam.z);
+   cx.strokeStyle='rgba(255,216,107,.18)';cx.lineWidth=1;cx.beginPath();cx.arc(px,py,o,0,7);cx.stroke();
+   cx.fillStyle='#1f4f99';cx.fillRect(hx-s*2.6,hy-s*.6,s*1.4,s*1.2);cx.fillRect(hx+s*1.2,hy-s*.6,s*1.4,s*1.2);cx.fillStyle='#cfd8ea';cx.fillRect(hx-s*1.2,hy-s*.12,s*2.4,s*.24);
+   cx.strokeStyle='#ffd86b';cx.lineWidth=s*.35;cx.beginPath();cx.arc(hx,hy,s*.85,0,7);cx.stroke();cx.fillStyle='#fff';cx.beginPath();cx.arc(hx,hy,s*.35,0,7);cx.fill()}
+  if(cam.z>.7){cx.fillStyle=p.colony?'#ffffff':'#c9d6f5';cx.font=(p.colony?'600 ':'')+'12px system-ui';cx.textAlign='center';cx.textBaseline='top';cx.fillText(p.name+(p.colony&&p.pop?'  👥'+p.pop:''),px,py+r+(p.hub?24*Math.max(.7,cam.z):6))}
+  if(view&&view.kind==='planet'&&view.id===p.id){cx.strokeStyle='rgba(255,255,255,.7)';cx.lineWidth=1.5;cx.setLineDash([4,4]);cx.beginPath();cx.arc(px,py,r+9,t%6.28,t%6.28+5);cx.stroke();cx.setLineDash([])}}
+ drawStation(ox,oy,t);
+ for(let i=pulses.length-1;i>=0;i--){const q=pulses[i];q.t+=.02;const[px,py]=toScreen(q.x,q.y);cx.strokeStyle=`rgba(95,212,176,${1-q.t})`;cx.lineWidth=2;cx.beginPath();cx.arc(px,py,(10+q.t*50)*cam.z,0,7);cx.stroke();if(q.t>=1)pulses.splice(i,1)}}
+function frame(){requestAnimationFrame(frame);try{draw()}catch(e){oops(e)}}
+hud();requestAnimationFrame(frame);
+if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+if(!S.welcomed){S.welcomed=1;save();setTimeout(()=>toast('Tap a ? world inside the green ring to launch a probe'),700)}
+</script></body></html>
