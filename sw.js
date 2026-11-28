@@ -1,5 +1,5 @@
 // Network-first: always try to get the newest version, fall back to the cached copy when offline.
-const CACHE='outpost-v5';
+const CACHE='outpost-v6';
 const FILES=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-180.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)))});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));

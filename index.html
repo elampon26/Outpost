@@ -46,6 +46,9 @@ button small{display:block;color:#a9b8de;font-weight:400;font-size:11px;margin-t
 .rrow{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
 .goal{background:#141e40;border:1px solid #2a3a6a;border-radius:10px;padding:8px 10px;margin:6px 0}
 .miles div{font-size:12px;color:#93a3cc;padding:2px 0}.miles .done{color:#5fd4b0}
+#card{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;width:min(440px,86vw);background:linear-gradient(180deg,#18244f,#0e1632);border:1px solid #4a6ad0;border-radius:16px;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.6)}#card h3{font-size:16px;margin-bottom:6px}#card .body{font-size:13px;color:#c9d6f5;line-height:1.5;margin-bottom:12px}#card .rrow{justify-content:flex-end}
+.tog{min-width:64px}.tog.on{background:#2f7a64;border-color:#5fd4b0}
+.logi{display:flex;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid #1e2a50;font-size:13px}.logi .m{flex:1;text-align:left;font-size:12px;padding:6px 8px}.logi .n{min-width:34px;text-align:center;font-weight:700}.logi button.sm{padding:5px 10px}
 #pickbar{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 10px);z-index:15;gap:8px;align-items:center;background:rgba(14,22,48,.95);border:1px solid #4a6ad0;border-radius:14px;padding:8px 10px;max-width:86vw;box-shadow:0 6px 24px rgba(0,0,0,.5)}#pickbar span{font-size:13px;color:#dfe7f5;padding:0 4px}
 body.picking #bar{display:none}
 #rotate{display:none;position:fixed;inset:0;background:#070b1a;z-index:50;align-items:center;justify-content:center;flex-direction:column;gap:16px;text-align:center;padding:30px;font-size:16px}
@@ -63,6 +66,7 @@ body.picking #bar{display:none}
 <div id="toast"></div>
 <div id="bar"><button id="btnHome">🛰️ Station</button><button id="btnCenter">◎ Center</button></div>
 <div id="pickbar"></div>
+<div id="card"></div>
 <div id="panel"><button class="close" id="pclose">✕</button><div id="pbody"></div></div>
 <div id="rotate"><div class="rp">📱</div><div>Outpost plays best in landscape.<br>Turn your device sideways.</div><button onclick="document.body.classList.add('anyway')">Play anyway</button></div>
 <script>
@@ -180,7 +184,7 @@ addEventListener('pagehide',()=>{save();flushDb()});
  DB=db.collection('data/users/'+uid).doc('outpost');
  const snap=await Promise.race([DB.get(),timeout]);
  let d=snap&&typeof snap.data==='function'?snap.data():snap;if(snap&&snap.exists===false)d=null;
- if(d&&d.json&&(S.fresh||(d.at||0)>(S.savedAt||0))){S=JSON.parse(d.json);migrate();SPR.clear();closeP();hud();try{localStorage.setItem('outpost3',d.json)}catch(e){}toast('☁️ Progress restored from cloud save')}
+ if(d&&d.json&&(S.fresh||(d.at||0)>(S.savedAt||0))){S=JSON.parse(d.json);migrate();SPR.clear();closeP();hud();try{localStorage.setItem('outpost3',d.json)}catch(e){}toast('☁️ Progress restored from cloud save');setTimeout(()=>{try{catchUp()}catch(e){}},300)}
  dbReady=true;dbDirty=true;flushDb()}catch(e){console.warn('cloud save unavailable',e)}})();
 
 // ================= RULES =================
@@ -210,7 +214,7 @@ function tfCost(p,k){const L=p.tf[k],m=(1+.5*greenCount(p))*(1+.08*colonyCount()
  const c0=k==='heat'?{crystal:3+3*L,metal:10+8*L}:k==='air'?{crystal:2+2*L,water:8+6*L}:{water:15+12*L},c={},mm=m*(p.trait==='mild'?.6:1);for(const x in c0)c[x]=Math.max(1,Math.round(c0[x]*mm));return c}
 const bpower=(k,lv)=>k==='hub'?3:k==='solar'?SOLAR[lv]:0;
 const bcap=(k,lv)=>k==='hub'?2:k==='dome'?(lv>=2?20:8):0;
-function power(p){if(hasFusion(p)){let draw=0;for(const t of p.tiles)if(t.b)draw+=BUILD[t.b].draw||0;return{sup:Infinity,draw}}let sup=p.trait==='geo'?5:0,draw=0;for(const t of p.tiles)if(t.b){sup+=bpower(t.b,t.lv)*(t.b==='solar'&&p.type==='moon'?1.5:1);draw+=BUILD[t.b].draw||0}return{sup:Math.round(sup),draw}}
+function power(p){if(hasFusion(p)){let draw=0;for(const t of p.tiles)if(t.b)draw+=BUILD[t.b].draw||0;return{sup:Infinity,draw}}let sup=p.trait==='geo'?5:0,draw=0;for(const t of p.tiles)if(t.b){sup+=bpower(t.b,t.lv)*(t.b==='solar'&&p.type==='moon'?1.5:1)*(t.b==='solar'&&p.flareUntil>Date.now()?.5:1);draw+=BUILD[t.b].draw||0}return{sup:Math.round(sup),draw}}
 function netTypes(){return new Set(S.planets.filter(p=>p.colony).map(p=>p.type))}
 const netBonus=()=>Math.min(.25,Math.max(0,netTypes().size-1)*.05);
 const ruinsBonus=()=>S.planets.filter(p=>p.colony&&p.trait==='ruins').length*.1;
@@ -355,6 +359,7 @@ function nodeAt(wx,wy){if(Math.hypot(wx,wy)<30/Math.min(cam.z,1.4))return'S';
  let best=null,bd=1e9;for(const p of S.planets){const d=Math.hypot(p.x-wx,p.y-wy);if(d<p.size+22/cam.z&&d<bd){bd=d;best=p.id}}return best}
 function tap(sx,sy){const wx=(sx-W/2)/cam.z+cam.x,wy=(sy-H/2)/cam.z+cam.y;
  if(pick){handlePick(wx,wy);return}
+ const dr=(S.derelicts||[]).find(d=>Math.hypot(d.x-wx,d.y-wy)<28/Math.min(cam.z,1.4));if(dr){S.derelicts.splice(S.derelicts.indexOf(dr),1);for(const x in dr.rw)addTo('S',x,dr.rw[x]);toast(`🔧 Salvaged ${costStr(dr.rw)} to the Station`);sfx('coin');haptic();pulse(dr);hud();save();liveUpdate();return}
  const n=nodeAt(wx,wy);if(n==='S')openStation();else if(isHubId(n))openHub(n);else if(n!==null)openPlanet(S.planets[n]);else if(view)closeP()}
 function focus(x,y){const el=$('panel');if(W>H)camT={x:x+el.offsetWidth/2/cam.z,y};else camT={x,y:y+el.offsetHeight/2/cam.z}}
 
@@ -408,7 +413,7 @@ function planetHTML(p){const T=TYPES[p.type],m=S.missions.find(m=>m.pid===p.id);
   s+=Object.entries(LEVERS).map(([k,L])=>{const lv=p.tf[k],nd=T.need[k],c=tfCost(p,k);
    return `<div class="row"><div>${L} <small>${nd===0?'not needed here':lv>=nd?'✓ done':'needs level '+nd}</small><div class="lv">${[0,1,2].map(i=>`<i class="${i<lv?'on':''} ${i<nd?'need':''}"></i>`).join('')}</div></div><button ${need(p.id,c,lv>=3)} onclick="terra('${k}')">${lv>=3?'Max':'+ '+costStr(c)}</button></div>`}).join('');
   s+=`<div class="hint">Farms need 50% habitable and Domes need 100%. Costs come from this world's stock, so ship in what's missing.${g?` Costs are ${Math.round(g*35)}% higher because you already have ${g} habitable world${g>1?'s':''}.`:''}</div>`}
- else s+=supplyHTML(p.id);
+ else s+=supplyHTML(p.id)+logiHTML(p);
  return s}
 
 const HS=20,SQ3=Math.sqrt(3);
@@ -463,25 +468,33 @@ function stationHTML(){const c=probeUpCost();
  <h3>🛰️ Trade Hubs</h3><div class="sub">Place a hub anywhere inside an existing range ring. Its gold sector ring links every colony inside it, so position it to cover as many worlds as you can.</div>
  ${S.hubs.map(h=>`<div class="row"><div>${h.name}<small>covers ${coverage(h.x,h.y,HUBRANGE()).col} colonies · storage ${depotCap(h.id)}</small></div><button class="ghost" onclick="openHub('${h.id}')">Open</button></div>`).join('')}
  <button class="wide" ${need('S',hubCost(),!has(10))} onclick="startPlace()">🛰️ Place a Trade Hub <small>${has(10)?costStr(hubCost())+' from Station · each hub costs 50% more':'Unlocks at 10 colonists'}</small></button>
+ <h3>🤖 Auto-supply network</h3>${S.logi?'<div class="sub">✓ Online. Each colony\'s Supply tab has request and export settings, and drones carry cargo between colonies and the hubs that cover them.</div>':`<div class="sub">Colonies request what they need and export their extra. Delivery drones move it to and from the hubs whose sectors cover them, with no routes to manage.</div><button class="wide" ${need('S',LOGI_COST,!has(25))} onclick="buyLogi()">🤖 Build Auto-supply network <small>${has(25)?costStr(LOGI_COST)+' from Station (needs 📦 storage of at least 800)':'Unlocks at 25 colonists'}</small></button>`}
  <div class="row"><div>Salvage debris<small>Emergency scrap if you get stuck</small></div><button class="ghost" onclick="salvage()">+🔩3</button></div>`;
- else if(view.tab==='save')s+=`<div class="sub">${dbReady?'☁️ Cloud save is on. Progress is kept even if your browser clears storage.':'Saved on this device. Use Copy backup code now and then to keep a copy safe.'}</div>
- <div class="rrow"><button class="ghost" onclick="exportSave()">Copy backup code</button><button class="ghost" onclick="importSave()">Restore backup</button><button class="ghost" onclick="newGalaxy()">New galaxy</button></div>`;
+ else if(view.tab==='save'){const tok=ghTok();let synced='';try{const t=+localStorage.getItem('outpostSyncedAt');if(t)synced=' · last saved '+new Date(t).toLocaleString()}catch(e){}
+  s+=`<h3>🔊 Sound</h3>${[['music','🎵 Ambient music'],['sfx','🔔 Sound effects'],['haptic','📳 Haptics (vibration on supported phones)']].map(([k,l])=>`<div class="row"><div>${l}</div><button class="tog ${SET[k]?'on':''}" onclick="toggleSet('${k}')">${SET[k]?'On':'Off'}</button></div>`).join('')}
+  <h3>🔄 Play on another device</h3>
+  <div class="sub"><b>GitHub sync</b>: one tap saves to a private gist on your GitHub account, and another device loads it. It also saves automatically every 5 minutes.${tok?synced:''}</div>
+  ${tok?`<div class="rrow"><button onclick="syncUp()">☁️ Save to GitHub</button><button onclick="syncDown()">⬇️ Load from GitHub</button><button class="ghost" onclick="ghDisconnect()">Disconnect</button></div>`:`<div class="rrow"><button onclick="ghConnect()">🔗 Connect GitHub</button></div><div class="hint">One-time setup on each device: on github.com go to Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token. Check only <b>gist</b>, then paste the token here. It stays on this device.</div>`}
+  <div class="sub" style="margin-top:10px"><b>Save file</b>: save to Files or iCloud Drive, then load it on another device.</div>
+  <div class="rrow"><button class="ghost" onclick="saveFile()">💾 Save file</button><button class="ghost" onclick="loadFile()">📂 Load file</button></div>
+  <div class="sub" style="margin-top:10px">${dbReady?'☁️ This copy also saves to your Claude account automatically.':'Backup code: copy and paste it as text.'}</div>
+  <div class="rrow"><button class="ghost" onclick="exportSave()">Copy backup code</button><button class="ghost" onclick="importSave()">Restore backup</button><button class="ghost" onclick="newGalaxy()">New galaxy</button></div>`}
  else s+=`<div class="goal"><b data-tpop>👥 ${totalPop()}</b> colonists <small style="color:#93a3cc">(best: ${S.peak})</small><div class="miles">${MILES.map(m=>`<div class="${has(m.pop)?'done':''}">${has(m.pop)?'✓':'○'} ${m.pop}: ${m.txt}</div>`).join('')}</div></div>
  <div class="goal"><b>🌐 Colony network: +${Math.round((netBonus()+ruinsBonus())*100)}% output everywhere</b><div class="miles">${Object.keys(TYPES).map(k=>`<div class="${netTypes().has(k)?'done':''}">${netTypes().has(k)?'✓':'○'} ${TYPES[k].name} world settled · ${SPEC[k].txt} there</div>`).join('')}<div>Each new world type adds +5% (up to +25%). Each colonized ✦ Ancient Ruins world adds +10%.</div></div></div>`;
  return s}
 
 // ================= ACTIONS =================
-function probe(id){const p=S.planets[id],st=siteFor(p);if(!st)return;const c=probeCost(st,p);if(!can(st.st,c)||S.missions.some(m=>m.pid===id))return;pay(st.st,c);S.missions.push({kind:'probe',pid:id,t0:Date.now(),dur:probeTime(st,p),sx:st.x,sy:st.y});after()}
-function colonize(id){const p=S.planets[id],st=siteFor(p)||sites()[0];const cc=colonyCost();if(!can(st.st,cc)||S.missions.some(m=>m.pid===id))return;pay(st.st,cc);S.missions.push({kind:'colony',pid:id,t0:Date.now(),dur:colonyTime(st,p),sx:st.x,sy:st.y});after()}
+function probe(id){const p=S.planets[id],st=siteFor(p);if(!st)return;const c=probeCost(st,p);if(!can(st.st,c)||S.missions.some(m=>m.pid===id))return;pay(st.st,c);S.missions.push({kind:'probe',pid:id,t0:Date.now(),dur:probeTime(st,p),sx:st.x,sy:st.y});sfx('launch');haptic();after()}
+function colonize(id){const p=S.planets[id],st=siteFor(p)||sites()[0];const cc=colonyCost();if(!can(st.st,cc)||S.missions.some(m=>m.pid===id))return;pay(st.st,cc);S.missions.push({kind:'colony',pid:id,t0:Date.now(),dur:colonyTime(st,p),sx:st.x,sy:st.y});sfx('launch');haptic();after()}
 function finish(m){const p=S.planets[m.pid];if(!p)return;
- if(m.kind==='probe'){p.surveyed=true;addTo('S','metal',3);toast(`📡 Probe reached ${p.name}: a ${TYPES[p.type].name} world`)}
- else{p.colony=true;p.tiles[CENTER].b='hub';p.tiles[CENTER].lv=1;p.stock={metal:25,water:10,crystal:3,food:5};toast(`🛸 Colony founded on ${p.name}!`)}
+ if(m.kind==='probe'){p.surveyed=true;addTo('S','metal',3);toast(`📡 Probe reached ${p.name}: a ${TYPES[p.type].name} world`);sfx('chime')}
+ else{p.colony=true;p.tiles[CENTER].b='hub';p.tiles[CENTER].lv=1;p.stock={metal:25,water:10,crystal:3,food:5};toast(`🛸 Colony founded on ${p.name}!`);sfx('colony');haptic()}
  pulse(p);hud();save();if(view&&view.kind==='planet'&&view.id===p.id)render();else liveUpdate()}
-function pickTile(i){if(cur().tiles[i].terr==='void')return;selTile=selTile===i?null:i;render()}
-function build(k){const p=cur(),t=p.tiles[selTile],B=BUILD[k];if(!t||t.b||!can(p.stock,B.cost))return;pay(p.stock,B.cost);t.b=k;t.lv=1;if(B.range){S.range+=B.range;checkExpand();toast('🔭 Probe range extended')}pulse(p);after()}
-function upgrade(){const p=cur(),t=p.tiles[selTile],c=UPG[t.b]&&UPG[t.b][t.lv+1];if(!c||!can(p.stock,c))return;pay(p.stock,c);t.lv++;pulse(p);after()}
+function pickTile(i){if(cur().tiles[i].terr==='void')return;haptic();selTile=selTile===i?null:i;render()}
+function build(k){const p=cur(),t=p.tiles[selTile],B=BUILD[k];if(!t||t.b||!can(p.stock,B.cost))return;pay(p.stock,B.cost);t.b=k;t.lv=1;if(B.range){S.range+=B.range;checkExpand();toast('🔭 Probe range extended')}sfx('build');haptic();pulse(p);after()}
+function upgrade(){const p=cur(),t=p.tiles[selTile],c=UPG[t.b]&&UPG[t.b][t.lv+1];if(!c||!can(p.stock,c))return;pay(p.stock,c);t.lv++;sfx('build');haptic();pulse(p);after()}
 function demolish(){const p=cur(),t=p.tiles[selTile];if(BUILD[t.b].range)S.range-=BUILD[t.b].range;t.b=null;t.lv=0;after()}
-function terra(k){const p=cur(),c=tfCost(p,k);if(p.tf[k]>=3||!can(p.stock,c))return;pay(p.stock,c);p.tf[k]++;if(hab(p)>=1&&!p.greenNote){p.greenNote=1;toast(`🌍 ${p.name} is fully habitable! Domes can now be built.`)}pulse(p);after()}
+function terra(k){const p=cur(),c=tfCost(p,k);if(p.tf[k]>=3||!can(p.stock,c))return;pay(p.stock,c);p.tf[k]++;if(hab(p)>=1&&!p.greenNote){p.greenNote=1;toast(`🌍 ${p.name} is fully habitable! Domes can now be built.`)}sfx('shimmer');haptic();pulse(p);after()}
 function setTab(t){view.tab=t;routeDraft=laneDraft=null;render()}
 const here=()=>view.kind==='station'?'S':view.id;
 let pick=null;
@@ -509,23 +522,23 @@ function handlePick(wx,wy){
  if(!t){toast(n===pick.from?'Pick a different destination':pick.kind==='lane'?'Freighters only fly between hubs and the Station':'Pick a colony, hub or the Station');return}
  if(t.why){toast(t.why);return}
  const p=endPick();
- if(p.kind==='route'){if(!S.routes.some(r=>r.from===p.from&&r.to===n&&r.res===p.res))S.routes.push({from:p.from,to:n,res:p.res,last:0,q:[]});toast(`🚚 ${RES[p.res]} shuttle route: ${nodeName(p.from)} → ${nodeName(n)}`)}
- else{const st=stockOf(p.from);if(can(st,LANE_NEW)){pay(st,LANE_NEW);S.lanes.push({from:p.from,to:n,res:p.res,lv:1,ph:'idle',t0:0,dur:0,load:0});toast(`🚀 Freighter launched: ${nodeName(p.from)} → ${nodeName(n)}`)}}
+ if(p.kind==='route'){if(!S.routes.some(r=>r.from===p.from&&r.to===n&&r.res===p.res))S.routes.push({from:p.from,to:n,res:p.res,last:0,q:[]});toast(`🚚 ${RES[p.res]} shuttle route: ${nodeName(p.from)} → ${nodeName(n)}`);sfx('click');haptic()}
+ else{const st=stockOf(p.from);if(can(st,LANE_NEW)){pay(st,LANE_NEW);S.lanes.push({from:p.from,to:n,res:p.res,lv:1,ph:'idle',t0:0,dur:0,load:0});toast(`🚀 Freighter launched: ${nodeName(p.from)} → ${nodeName(n)}`);sfx('launch');haptic()}}
  S.fresh=false;hud();save();reopen(p.back)}
 function confirmPlace(){const v=placeCheck(pick.x,pick.y);if(v.err)return;const p=pick;
  if(p.move){const h=hubOf(p.move);h.x=p.x;h.y=p.y;endPick();checkExpand();toast('🛰️ '+h.name+' moved');S.fresh=false;save();openHub(h.id,'expand');return}
  const c=hubCost();if(!can(S.station,c))return;pay(S.station,c);const id='H'+(S.hubs.reduce((m,h)=>Math.max(m,+h.id.slice(1)+1),0));
- const h={id,name:HUBNAMES[S.hubs.length%HUBNAMES.length]+' Hub',x:p.x,y:p.y,stock:{metal:0,water:0,crystal:0,food:0},lv:1};S.hubs.push(h);endPick();checkExpand();toast('🛰️ '+h.name+' is online!');pulse(h);S.fresh=false;hud();save();openHub(id)}
+ const h={id,name:HUBNAMES[S.hubs.length%HUBNAMES.length]+' Hub',x:p.x,y:p.y,stock:{metal:0,water:0,crystal:0,food:0},lv:1};S.hubs.push(h);endPick();checkExpand();toast('🛰️ '+h.name+' is online!');sfx('colony');haptic();pulse(h);S.fresh=false;hud();save();openHub(id)}
 function delRoute(i){const r=S.routes[i];for(const q of r.q)addTo(r.to,r.res,q.n);S.routes.splice(i,1);after()}
 function laneUpgrade(i){const L=S.lanes[i],c=laneUpCost(L.lv),st=stockOf(L.from);if(L.lv>=CAP.length-1||!can(st,c))return;pay(st,c);L.lv++;toast(`🚀 Freighter hold upgraded to ${CAP[L.lv]}`);after()}
 function delLane(i){const L=S.lanes[i];if(L.ph==='out')addTo(L.to,L.res,L.load);S.lanes.splice(i,1);after()}
-function upStore(id){const c=storeUpCost(id),st=stockOf(id);if(depotLv(id)>=STORE_MAX||!can(st,c))return;pay(st,c);if(id==='S')S.storeLv=depotLv('S')+1;else hubOf(id).lv=depotLv(id)+1;toast(`📦 ${nodeName(id)} storage expanded to ${depotCap(id)}`);after()}
+function upStore(id){const c=storeUpCost(id),st=stockOf(id);if(depotLv(id)>=STORE_MAX||!can(st,c))return;pay(st,c);if(id==='S')S.storeLv=depotLv('S')+1;else hubOf(id).lv=depotLv(id)+1;toast(`📦 ${nodeName(id)} storage expanded to ${depotCap(id)}`);sfx('build');haptic();after()}
 function upProbe(){const c=probeUpCost();if(!can(S.station,c))return;pay(S.station,c);S.probeLv++;S.range+=110;checkExpand();toast('📡 Probe range extended');after()}
 function salvage(){addTo('S','metal',3);hud();save();liveUpdate()}
 function newGalaxy(){if(confirm('Start a new galaxy? This erases your progress.')){newGame();S.fresh=false;SPR.clear();SPRURL.clear();save();flushDb();closeP();hud()}}
 function exportSave(){const code=btoa(unescape(encodeURIComponent(JSON.stringify(S))));
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(code).then(()=>toast('📋 Backup code copied. Paste it into Notes to keep it.'),()=>prompt('Copy this backup code:',code));else prompt('Copy this backup code:',code)}
-function importSave(){const code=prompt('Paste your backup code:');if(!code)return;try{const d=JSON.parse(decodeURIComponent(escape(atob(code.trim()))));if(!d.planets)throw 0;S=d;S.fresh=false;migrate();SPR.clear();SPRURL.clear();save();flushDb();closeP();hud();toast('✅ Backup restored')}catch(e){toast('That backup code did not work')}}
+function importSave(){const code=prompt('Paste your backup code:');if(!code)return;let d;try{d=JSON.parse(decodeURIComponent(escape(atob(code.trim()))));if(!d.planets)throw 0}catch(e){toast('That backup code did not work');return}applySave(d,'✅ Backup restored')}
 function reach(){return Math.max(...sites().map(s=>Math.hypot(s.x,s.y)+s.r))}
 function checkExpand(){let g=0;while(reach()>S.maxGen-400&&g++<20)genPlanets(S.maxGen+640)}
 function after(){S.fresh=false;updDefs();hud();save();render()}
@@ -534,18 +547,112 @@ function hud(){$('hud').innerHTML=`<span class="lbl">STATION</span>${chips('S')}
 let lastErr=0;function oops(e){console.error(e);if(Date.now()-lastErr>15000){lastErr=Date.now();toast('Recovered from a hiccup. Your progress is saved.')}}
 
 // ================= ECONOMY =================
-function tick(){
+function simulate(k,off){const now=Date.now();
  for(const p of S.planets){if(!p.colony)continue;const pw=power(p),eff=pw.draw?Math.min(1,pw.sup/pw.draw):1;
-  const m=outMult(p);p.tiles.forEach((t,i)=>{if(!t.b)return;const B=BUILD[t.b];if(!B.prod)return;const bonus=(t.b==='hub'?1:eff)*(1+.5*Math.min(2,adjDomes(p,i)))*bMult(p,t.b)*m;for(const k in B.prod)p.stock[k]+=B.prod[k]*bonus})}
+  const m=outMult(p);p.tiles.forEach((t,i)=>{if(!t.b)return;const B=BUILD[t.b];if(!B.prod)return;const bonus=(t.b==='hub'?1:eff)*(1+.5*Math.min(2,adjDomes(p,i)))*bMult(p,t.b)*m;for(const x in B.prod)p.stock[x]+=B.prod[x]*bonus*k})}
  // exports leave before anyone eats, so over-exporting food starves the source world
- for(const r of S.routes){const a=stockOf(r.from),fly=r.q.reduce((s,q)=>s+q.n,0),n=Math.max(0,Math.min(rate(),Math.floor(a[r.res]),Math.floor(room(r.to,r.res)-fly)));if(n>0){a[r.res]-=n;r.q.push({n,t0:Date.now(),dur:routeTrip(r)})}r.last=n;r.full=n===0&&room(r.to,r.res)-fly<1}
- for(const p of S.planets){if(!p.colony)continue;const cap=popCap(p),eat=p.pop*EAT;
-  if(p.stock.food+1e-9>=eat){p.stock.food-=eat;p.hungry=false;if(p.pop<cap&&p.stock.food>=1){p.pop++;p.stock.food-=1}}
-  else{p.stock.food=0;p.hungry=true;if(p.pop>0){p.pop--;const dest=S.planets.filter(q=>q.colony&&q!==p&&!q.hungry&&q.pop<popCap(q)&&q.stock.food>=3).sort((a,b)=>b.stock.food-a.stock.food)[0];if(dest)dest.pop++;
-   if(!p.hungryNote||Date.now()-p.hungryNote>20000){p.hungryNote=Date.now();toast(`🌾 Food shortage on ${p.name}: colonists are leaving${dest?' for '+dest.name:''}`)}}}
+ for(const r of S.routes){const a=stockOf(r.from);
+  if(off){const n=Math.max(0,Math.floor(Math.min(rate()*k,a[r.res],room(r.to,r.res))));a[r.res]-=n;addTo(r.to,r.res,n);continue}
+  const fly=r.q.reduce((s,q)=>s+q.n,0),n=Math.max(0,Math.min(rate(),Math.floor(a[r.res]),Math.floor(room(r.to,r.res)-fly)));if(n>0){a[r.res]-=n;r.q.push({n,t0:now,dur:routeTrip(r)})}r.last=n;r.full=n===0&&room(r.to,r.res)-fly<1}
+ if(off)for(const L of S.lanes){if(L.ph!=='idle')continue;const src=stockOf(L.from),n=Math.max(0,Math.floor(Math.min(CAP[L.lv]*3000/(2*laneTrip(L))*k,src[L.res],room(L.to,L.res))));src[L.res]-=n;addTo(L.to,L.res,n)}
+ logistics(k,off);
+ for(const p of S.planets){if(!p.colony)continue;const cap=popCap(p),eat=p.pop*EAT*k;
+  if(p.stock.food+1e-9>=eat){p.stock.food-=eat;p.hungry=false;const g=Math.max(0,Math.min(Math.ceil(k),cap-p.pop,Math.floor(p.stock.food)));if(g>0){p.pop+=g;p.stock.food-=g}}
+  else{const have=p.stock.food;p.stock.food=0;p.hungry=true;let lose=off?Math.min(p.pop,Math.max(1,Math.round((1-have/eat)*k/2))):Math.min(1,p.pop);
+   let dest=null;while(lose-->0){p.pop--;dest=S.planets.filter(q=>q.colony&&q!==p&&!q.hungry&&q.pop<popCap(q)&&q.stock.food>=3).sort((a,b)=>b.stock.food-a.stock.food)[0];if(dest)dest.pop++}
+   if(!off&&(!p.hungryNote||now-p.hungryNote>20000)){p.hungryNote=now;toast(`🌾 Food shortage on ${p.name}: colonists are leaving${dest?' for '+dest.name:''}`);sfx('alert')}}
   if(p.pop>cap)p.pop=cap}
- const before=S.peak;S.peak=Math.max(S.peak,totalPop());let unlocked=false;for(const m of MILES)if(before<m.pop&&S.peak>=m.pop){toast('🎉 Unlocked: '+m.txt);unlocked=true}
- updDefs();hud();save();if(unlocked)render();else liveUpdate()}
+ const before=S.peak;S.peak=Math.max(S.peak,totalPop());let unlocked=false;for(const m of MILES)if(before<m.pop&&S.peak>=m.pop){if(!off){toast('🎉 Unlocked: '+m.txt);sfx('colony')}unlocked=true}
+ return unlocked}
+function tick(){const unlocked=simulate(1,false);events();S.lastSim=Date.now();updDefs();hud();save();if(unlocked)render();else liveUpdate()}
+// ---------- progress while you were away ----------
+function totals(){const t={metal:0,water:0,crystal:0,food:0};for(const st of[S.station,...S.hubs.map(h=>h.stock),...S.planets.filter(p=>p.colony).map(p=>p.stock)])for(const k in t)t[k]+=st[k];return t}
+function fmtDur(ms){const m=Math.round(ms/60000);return m<60?m+' min':Math.floor(m/60)+'h '+(m%60)+'m'}
+function catchUp(){const now=Date.now(),last=S.lastSim||S.savedAt||now,el=now-last;S.lastSim=now;if(el<60000||!S.planets.some(p=>p.colony))return;
+ const use=Math.min(el,6*3600e3),cyc=use/3000*.5,t0=totals(),p0=totalPop();let left=cyc;while(left>0){const k=Math.min(left,20);simulate(k,true);left-=k}
+ const t1=totals(),dp=totalPop()-p0;updDefs();hud();save();
+ const lines=Object.keys(RES).map(k=>{const d=Math.round(t1[k]-t0[k]);return d?`${RES[k]} ${d>0?'+':''}${d}`:''}).filter(Boolean);
+ showCard('🌙 While you were away',`You were gone ${fmtDur(el)}. Colonies kept working at half speed${el>use?' (colonies work up to 6 hours)':''}.<br><br><b>${lines.join(' &nbsp; ')||'No change'}</b>${dp?`<br>👥 ${dp>0?'+':''}${dp} colonists`:''}${S.planets.some(p=>p.hungry)?'<br><br>⚠ Some colonies ran short on food.':''}`,[['Nice!',null]])}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){try{catchUp()}catch(e){oops(e)}}});
+// ---------- event card ----------
+let cardTimer=null;
+function showCard(title,body,buttons,ms){const c=$('card');clearTimeout(cardTimer);c.innerHTML=`<h3>${title}</h3><div class="body">${body}</div><div class="rrow">${buttons.map((b,i)=>`<button class="${i?'':'ghost'}" data-i="${i}">${b[0]}</button>`).join('')}</div>`;
+ c.querySelectorAll('button').forEach(el=>el.onclick=()=>{const fn=buttons[+el.dataset.i][1];c.style.display='none';if(fn)fn()});c.style.display='block';if(ms)cardTimer=setTimeout(()=>{c.style.display='none'},ms)}
+// ---------- random events ----------
+const comets=[];
+function events(){const now=Date.now();if(!S.nextEvent){S.nextEvent=now+150000;return}if(now<S.nextEvent)return;S.nextEvent=now+(240+Math.random()*300)*1000;
+ const cols=S.planets.filter(p=>p.colony);if(!cols.length)return;const p=cols[(Math.random()*cols.length)|0],r=Math.random(),sc=1+colonyCount()*.15;
+ if(r<.2&&p.tiles.some(t=>t.b==='solar')&&!hasFusion(p)){p.flareUntil=now+60000;toast(`☀️ Solar flare at ${p.name}: solar output halved for a minute`);sfx('alert')}
+ else if(r<.42){comets.push({pid:p.id,t0:now,dur:7000,ang:Math.random()*6.283,n:Math.round(40*sc)});toast(`☄️ A comet is falling toward ${p.name}, bringing ice!`);sfx('bell')}
+ else if(r<.64){const st=sites()[(Math.random()*sites().length)|0],a=Math.random()*6.283,d=st.r*(.3+Math.random()*.55);S.derelicts=S.derelicts||[];
+  S.derelicts.push({x:st.x+Math.cos(a)*d,y:st.y+Math.sin(a)*d,until:now+150000,rw:{metal:Math.round(50*sc),crystal:Math.round(12*sc)}});toast('🛰️ A derelict ship drifted into range. Tap it to salvage!');sfx('bell')}
+ else if(r<.82){const offers=[[{metal:60},{crystal:15}],[{water:80},{metal:70}],[{crystal:20},{metal:110}],[{metal:50},{food:40}],[{water:60},{crystal:12}]];const[g,w]=offers[(Math.random()*offers.length)|0];for(const x in g)g[x]=Math.round(g[x]*sc);for(const x in w)w[x]=Math.round(w[x]*sc);
+  sfx('bell');showCard('🛸 A trader is passing by',`A wandering merchant offers a swap at the Station:<br><br>Give <b>${costStr(g)}</b> → get <b>${costStr(w)}</b>`,[['No thanks',null],['Trade',()=>{if(!can(S.station,g)){toast('The Station does not have enough to trade');return}pay(S.station,g);for(const x in w)addTo('S',x,w[x]);toast('🤝 Trade complete');sfx('coin');hud();save();liveUpdate()}]],45000)}
+ else{if(p.type==='belt'){p.stock.metal+=Math.round(60*sc);toast(`⛏️ Rich vein struck on ${p.name}: +🔩${Math.round(60*sc)}`)}else{p.stock.food+=Math.round(30*sc);toast(`🌾 Bumper harvest on ${p.name}: +🌾${Math.round(30*sc)}`)}sfx('chime');pulse(p)}}
+// ---------- auto-supply network ----------
+const LOGI_COST={metal:800,crystal:300,water:200},LOGI_N=[10,25,50,100,200,400];
+const coverOf=p=>sites().filter(st=>dist(st,p)<=st.r).map(st=>st.id);
+const inbound=(to,res)=>(S.drones||[]).filter(d=>d.to===to&&d.res===res).reduce((a,d)=>a+d.n,0);
+function sendDrone(from,to,res,n,off){if(off){addTo(to,res,n);return}S.drones=S.drones||[];S.drones.push({from,to,res,n,t0:Date.now(),dur:500+dist(nodePos(from),nodePos(to))/45*1000})}
+function logistics(k,off){if(!S.logi)return;const cap=(has(50)?16:8)*k;
+ for(const p of S.planets){if(!p.colony||!p.logi)continue;const deps=coverOf(p);if(!deps.length)continue;
+  for(const res in p.logi){const o=p.logi[res];if(!o||o.m==='off')continue;
+   if(o.m==='req'){const need=o.n-p.stock[res]-inbound(p.id,res);if(need<1)continue;const d=deps.slice().sort((a,b)=>stockOf(b)[res]-stockOf(a)[res])[0],n=Math.floor(Math.min(need,cap,stockOf(d)[res]));if(n<1)continue;stockOf(d)[res]-=n;sendDrone(d,p.id,res,n,off)}
+   else{const extra=p.stock[res]-o.n;if(extra<1)continue;const d=deps.slice().sort((a,b)=>room(b,res)-room(a,res))[0],n=Math.floor(Math.min(extra,cap,room(d,res)-inbound(d,res)));if(n<1)continue;p.stock[res]-=n;sendDrone(p.id,d,res,n,off)}}}}
+function logiHTML(p){if(!S.logi)return `<div class="hint" style="margin-top:10px">🤖 Unlock the <b>Auto-supply network</b> at the Station (Expand tab) and colonies can request or export resources automatically.</div>`;
+ const deps=coverOf(p);p.logi=p.logi||{};
+ let s=`<h3>🤖 Auto-supply</h3><div class="sub">${deps.length?'Drones move up to '+(has(50)?16:8)+' per resource each cycle between this colony and '+deps.map(nodeName).join(' / ')+'.':'⚠ Not inside any hub sector, so drones cannot reach it.'}</div>`;
+ for(const res in RES){const o=p.logi[res]||{m:'off',n:50};const lbl=o.m==='req'?'📥 Keep at least':o.m==='exp'?'📤 Send extra above':'Off';
+  s+=`<div class="logi">${RES[res]}<button class="m" onclick="logiMode(${p.id},'${res}')">${lbl}</button>${o.m==='off'?'':`<button class="sm ghost" onclick="logiN(${p.id},'${res}',-1)">−</button><span class="n">${o.n}</span><button class="sm ghost" onclick="logiN(${p.id},'${res}',1)">+</button>`}</div>`}
+ return s}
+function logiMode(id,res){const p=S.planets[id];p.logi=p.logi||{};const o=p.logi[res]||{m:'off',n:50};o.m=o.m==='off'?'req':o.m==='req'?'exp':'off';p.logi[res]=o;sfx('click');haptic();after()}
+function logiN(id,res,d){const o=S.planets[id].logi[res],i=Math.max(0,Math.min(LOGI_N.length-1,LOGI_N.indexOf(o.n)+d));o.n=LOGI_N[i<0?2:i];sfx('click');after()}
+function buyLogi(){if(S.logi||!has(25)||!can(S.station,LOGI_COST))return;pay(S.station,LOGI_COST);S.logi=true;toast('🤖 Auto-supply network online! Set requests in each colony\'s Supply tab.');sfx('colony');haptic();after()}
+// ---------- sound & haptics ----------
+const SET=(()=>{let o={};try{o=JSON.parse(localStorage.getItem('outpostSet'))||{}}catch(e){}for(const k of['music','sfx','haptic'])if(o[k]===undefined)o[k]=true;return o})();
+function saveSet(){try{localStorage.setItem('outpostSet',JSON.stringify(SET))}catch(e){}}
+let AC=null,master=null,musicGain=null,noiseBuf=null;
+function audioInit(){if(AC)return;try{AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.9;master.connect(AC.destination);
+ musicGain=AC.createGain();musicGain.gain.value=SET.music?.6:0;musicGain.connect(master);noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;music()}catch(e){AC=null}}
+addEventListener('pointerdown',()=>{audioInit();if(AC&&AC.state!=='running')AC.resume()},{passive:true});
+function tone(f,t0,dur,type,vol,dest){const o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.value=f;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+.012);g.gain.exponentialRampToValueAtTime(.0001,t0+dur);o.connect(g);g.connect(dest||master);o.start(t0);o.stop(t0+dur+.05)}
+function sfx(kind){if(!AC||!SET.sfx)return;const t=AC.currentTime;try{switch(kind){
+ case'click':tone(1100,t,.06,'triangle',.05);break;
+ case'build':tone(392,t,.12,'triangle',.09);tone(587,t+.06,.18,'triangle',.08);tone(784,t+.12,.25,'sine',.05);break;
+ case'launch':{const n=AC.createBufferSource(),fl=AC.createBiquadFilter(),g=AC.createGain();n.buffer=noiseBuf;fl.type='bandpass';fl.Q.value=2;fl.frequency.setValueAtTime(300,t);fl.frequency.exponentialRampToValueAtTime(2400,t+.6);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.09,t+.08);g.gain.exponentialRampToValueAtTime(.0001,t+.8);n.connect(fl);fl.connect(g);g.connect(master);n.start(t);n.stop(t+.85);break}
+ case'chime':[659,880,1175].forEach((f,i)=>tone(f,t+i*.09,.7,'sine',.07));break;
+ case'colony':[523,659,784,1047].forEach((f,i)=>tone(f,t+i*.11,1.1,'sine',.08));break;
+ case'coin':tone(988,t,.09,'square',.035);tone(1319,t+.08,.3,'square',.035);break;
+ case'bell':tone(1047,t,1.4,'sine',.06);tone(1571,t,.9,'sine',.025);break;
+ case'alert':tone(330,t,.25,'triangle',.07);tone(262,t+.22,.4,'triangle',.07);break;
+ case'shimmer':for(let i=0;i<7;i++)tone(900+i*160,t+i*.045,.5,'sine',.022);break}}catch(e){}}
+function music(){if(!AC)return;const chords=[[220,277.2,329.6],[196,246.9,293.7],[174.6,220,261.6],[196,246.9,329.6]],pent=[880,987.8,1174.7,1318.5,1568];let ci=0;
+ const pad=()=>{if(!AC)return;const t=AC.currentTime,ch=chords[ci++%chords.length];const fl=AC.createBiquadFilter();fl.type='lowpass';fl.frequency.value=900;fl.connect(musicGain);
+  for(const f of ch)for(const det of[-4,4]){const o=AC.createOscillator(),g=AC.createGain();o.type='sawtooth';o.frequency.value=f/2;o.detune.value=det;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.022,t+3);g.gain.setValueAtTime(.022,t+6);g.gain.linearRampToValueAtTime(0,t+9.5);o.connect(g);g.connect(fl);o.start(t);o.stop(t+10)}};
+ const twinkle=()=>{if(!AC)return;if(SET.music&&Math.random()<.7)tone(pent[(Math.random()*pent.length)|0],AC.currentTime,2.5,'sine',.03,musicGain);setTimeout(twinkle,2500+Math.random()*4000)};
+ pad();setInterval(pad,8000);setTimeout(twinkle,3000)}
+const hapticEl=(()=>{const l=document.createElement('label');l.style.cssText='position:fixed;left:-200px;top:0;opacity:0;pointer-events:none';const i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');l.appendChild(i);document.body.appendChild(l);return l})();
+function haptic(){if(!SET.haptic)return;try{if(navigator.vibrate)navigator.vibrate(12);else hapticEl.click()}catch(e){}}
+function toggleSet(k){SET[k]=!SET[k];saveSet();if(k==='music'&&musicGain)musicGain.gain.value=SET.music?.6:0;if(SET.sfx)sfx('click');if(k==='haptic')haptic();render()}
+// ---------- sync between devices ----------
+const ghTok=()=>{try{return localStorage.getItem('outpostGhTok')||''}catch(e){return''}};
+async function gh(path,opt){opt=opt||{};const r=await fetch('https://api.github.com'+path,{method:opt.method||'GET',body:opt.body,headers:{'Authorization':'Bearer '+ghTok(),'Accept':'application/vnd.github+json'}});if(!r.ok)throw new Error(r.status===401?'token not accepted':'GitHub error '+r.status);return r.json()}
+async function findGist(){let id='';try{id=localStorage.getItem('outpostGhGist')||''}catch(e){}if(id)return id;const list=await gh('/gists?per_page=100');const g=list.find(x=>x.description==='Outpost save'&&x.files&&x.files['outpost-save.json']);if(g){try{localStorage.setItem('outpostGhGist',g.id)}catch(e){}return g.id}return''}
+let syncing=false;
+async function syncUp(quiet){if(!ghTok()||syncing)return;syncing=true;try{save();const body={description:'Outpost save',files:{'outpost-save.json':{content:JSON.stringify(S)}}};const id=await findGist();
+ if(id)await gh('/gists/'+id,{method:'PATCH',body:JSON.stringify(body)});else{body.public=false;const g=await gh('/gists',{method:'POST',body:JSON.stringify(body)});try{localStorage.setItem('outpostGhGist',g.id)}catch(e){}}
+ try{localStorage.setItem('outpostSyncedAt',''+Date.now())}catch(e){}if(!quiet){toast('☁️ Saved to your GitHub');sfx('chime');render()}}catch(e){if(!quiet)toast('Sync failed: '+e.message)}syncing=false}
+async function syncDown(){try{const id=await findGist();if(!id){toast('No GitHub save found yet. Tap "Save to GitHub" on your other device first.');return}
+ const g=await gh('/gists/'+id),fl=g.files['outpost-save.json'];let txt=fl.content;if(fl.truncated)txt=await(await fetch(fl.raw_url)).text();const d=JSON.parse(txt);
+ if(!confirm(`Load the GitHub save from ${new Date(d.savedAt||0).toLocaleString()}? It replaces the game on this device.`))return;applySave(d,'✅ Loaded your GitHub save')}catch(e){toast('Load failed: '+e.message)}}
+function ghConnect(){const t=prompt('Paste your GitHub token (classic, with only the "gist" box checked):');if(!t)return;try{localStorage.setItem('outpostGhTok',t.trim());localStorage.removeItem('outpostGhGist')}catch(e){}toast('🔗 GitHub connected');render()}
+function ghDisconnect(){try{localStorage.removeItem('outpostGhTok');localStorage.removeItem('outpostGhGist')}catch(e){}render()}
+setInterval(()=>syncUp(true),5*60000);document.addEventListener('visibilitychange',()=>{if(document.hidden)syncUp(true)});
+function applySave(d,msg){S=d;S.fresh=false;migrate();SPR.clear();SPRURL.clear();save();flushDb();closeP();hud();try{catchUp()}catch(e){}toast(msg)}
+function saveFile(){const txt=JSON.stringify(S),name='outpost-save-'+new Date().toISOString().slice(0,10)+'.json';let file=null;try{file=new File([txt],name,{type:'application/json'})}catch(e){}
+ if(file&&navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file],title:'Outpost save'}).catch(()=>{});
+ else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove()}}
+function loadFile(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json,text/plain';i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());if(!d.planets)throw 0;if(!confirm('Load this save? It replaces the game on this device.'))return;applySave(d,'✅ Save file loaded')}catch(e){toast('That file is not an Outpost save')}};i.click()}
 function laneStep(L,now){for(let g=0;g<6;g++){
  if(L.ph==='idle'){const st=stockOf(L.from),n=Math.min(CAP[L.lv],Math.floor(st[L.res]),Math.floor(room(L.to,L.res)));L.full=room(L.to,L.res)<1;if(n<1)return;st[L.res]-=n;L.load=n;L.ph='out';L.t0=now;L.dur=laneTrip(L)}
  else if(now>=L.t0+L.dur){if(L.ph==='out'){addTo(L.to,L.res,L.load);L.load=0;L.ph='back'}else L.ph='idle';L.t0+=L.dur}
@@ -609,6 +716,9 @@ function draw(){const t=performance.now()/1000,now=Date.now();cx.setTransform(DP
  for(const m of [...S.missions])if(now>=m.t0+m.dur){S.missions.splice(S.missions.indexOf(m),1);finish(m)}
  for(const r of S.routes)while(r.q.length&&now>=r.q[0].t0+r.q[0].dur)addTo(r.to,r.res,r.q.shift().n);
  for(const L of S.lanes)laneStep(L,now);
+ if(S.drones&&S.drones.length){S.drones=S.drones.filter(d=>{if(now>=d.t0+d.dur){addTo(d.to,d.res,d.n);return false}return true})}
+ for(let i=comets.length-1;i>=0;i--){const c=comets[i];if(now>=c.t0+c.dur){const p=S.planets[c.pid];p.stock.water+=c.n;toast(`☄️ Comet impact on ${p.name}: +💧${c.n}`);pulse(p);sfx('chime');haptic();comets.splice(i,1)}}
+ if(S.derelicts)S.derelicts=S.derelicts.filter(d=>d.until>now);
  // background
  const bg=cx.createRadialGradient(W*.4,H*.45,0,W/2,H/2,Math.max(W,H));bg.addColorStop(0,'#111b40');bg.addColorStop(1,'#03050c');cx.fillStyle=bg;cx.fillRect(0,0,W,H);
  const nx=-((cam.x*.06)%1024+1024)%1024,ny=-((cam.y*.06)%1024+1024)%1024;for(let x=nx;x<W;x+=1024)for(let y=ny;y<H;y+=1024)cx.drawImage(NEB,x,y);
@@ -639,6 +749,7 @@ function draw(){const t=performance.now()/1000,now=Date.now();cx.setTransform(DP
  // planets
  for(const p of S.planets){const[px,py]=toScreen(p.x,p.y),r=p.size*cam.z;if(px<-80||py<-80||px>W+80||py>H+80)continue;
   if(!p.surveyed){const g=cx.createRadialGradient(px-r*.3,py-r*.3,0,px,py,r);g.addColorStop(0,'rgba(120,135,175,.35)');g.addColorStop(1,'rgba(40,50,80,.35)');cx.fillStyle=g;cx.beginPath();cx.arc(px,py,r,0,7);cx.fill();cx.strokeStyle='rgba(180,195,235,.35)';cx.lineWidth=1;cx.stroke();cx.fillStyle='rgba(210,220,245,.75)';cx.font=`600 ${Math.max(10,r)}px system-ui`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText('?',px,py+1);continue}
+  if(p.flareUntil>now){const fg=cx.createRadialGradient(px,py,r,px,py,r*2.6);fg.addColorStop(0,`rgba(255,150,60,${.25+.2*Math.sin(t*6)})`);fg.addColorStop(1,'rgba(255,150,60,0)');cx.fillStyle=fg;cx.beginPath();cx.arc(px,py,r*2.6,0,7);cx.fill()}
   const spr=planetSprite(p);if(p.type==='belt'){cx.save();cx.translate(px,py);cx.rotate(Math.sin(t*.15+p.id)*.15);cx.drawImage(spr,-r*2,-r*2,r*4,r*4);cx.restore()}else cx.drawImage(spr,px-r*2,py-r*2,r*4,r*4);
   if(p.moon){const a=t*.35+p.id,mr=Math.max(1.8,r*.2),mx=px+Math.cos(a)*r*1.9,my=py+Math.sin(a)*r*1.9*.55;const mg=cx.createRadialGradient(mx-mr*.4,my-mr*.4,0,mx,my,mr);mg.addColorStop(0,'#e4e4ec');mg.addColorStop(1,'#5a5a68');cx.fillStyle=mg;cx.beginPath();cx.arc(mx,my,mr,0,7);cx.fill()}
   if(p.colony){const lights=p.tiles.filter(x=>x.b).length;cx.fillStyle='#ffd86b';for(let k=0;k<Math.min(9,lights);k++){const a=k*2.4,rr=r*.55*((k%3)/3+.3);cx.globalAlpha=.6+.4*Math.sin(t*2+k);cx.beginPath();cx.arc(px+Math.cos(a)*rr+r*.15,py+Math.sin(a)*rr+r*.15,1.3,0,7);cx.fill()}cx.globalAlpha=1}
@@ -648,10 +759,16 @@ function draw(){const t=performance.now()/1000,now=Date.now();cx.setTransform(DP
   if(view&&view.kind==='planet'&&view.id===p.id){cx.strokeStyle='rgba(255,255,255,.7)';cx.lineWidth=1.5;cx.setLineDash([4,4]);cx.beginPath();cx.arc(px,py,r+9,t%6.28,t%6.28+5);cx.stroke();cx.setLineDash([])}}
  drawStation(ox,oy,t);
  for(const h of S.hubs)drawHub(h,t);
+ for(const d of(S.drones||[])){const a=nodePos(d.from),b=nodePos(d.to),k=Math.min(1,(now-d.t0)/d.dur),[x,y]=toScreen(a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k);cx.fillStyle=RCOL[d.res];cx.save();cx.translate(x,y);cx.rotate(t*3);cx.fillRect(-2.5,-2.5,5,5);cx.restore();cx.strokeStyle='rgba(255,255,255,.5)';cx.lineWidth=1;cx.beginPath();cx.arc(x,y,5,0,7);cx.stroke()}
+ for(const c of comets){const p=S.planets[c.pid],k=Math.min(1,(now-c.t0)/c.dur),e=k*k,sx=p.x+Math.cos(c.ang)*700*(1-e),sy=p.y+Math.sin(c.ang)*700*(1-e),[x,y]=toScreen(sx,sy),tl=60*Math.max(.6,cam.z);
+  const g=cx.createLinearGradient(x,y,x+Math.cos(c.ang)*tl,y+Math.sin(c.ang)*tl);g.addColorStop(0,'rgba(200,240,255,.9)');g.addColorStop(1,'rgba(200,240,255,0)');cx.strokeStyle=g;cx.lineWidth=4;cx.lineCap='round';cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+Math.cos(c.ang)*tl,y+Math.sin(c.ang)*tl);cx.stroke();cx.fillStyle='#fff';cx.beginPath();cx.arc(x,y,3,0,7);cx.fill()}
+ for(const d of(S.derelicts||[])){const[x,y]=toScreen(d.x,d.y),s=7*Math.max(.7,cam.z),bl=Math.sin(t*5)>0;cx.save();cx.translate(x,y);cx.rotate(t*.6);cx.fillStyle='#8a8f9c';cx.beginPath();cx.moveTo(s*1.6,0);cx.lineTo(s*.4,-s*.7);cx.lineTo(-s*1.3,-s*.5);cx.lineTo(-s*1.1,s*.6);cx.lineTo(s*.5,s*.6);cx.closePath();cx.fill();cx.fillStyle='#5a5f6c';cx.fillRect(-s*.6,-s*.3,s*.9,s*.5);cx.restore();
+  cx.strokeStyle=`rgba(127,240,204,${bl?.8:.3})`;cx.lineWidth=1.5;cx.beginPath();cx.arc(x,y,s*2.4+(bl?2:0),0,7);cx.stroke();if(cam.z>.6){cx.fillStyle='#bff5e3';cx.font='600 10px system-ui';cx.textAlign='center';cx.textBaseline='top';cx.fillText('Tap to salvage',x,y+s*2.8)}}
  drawPick(t);
  for(let i=pulses.length-1;i>=0;i--){const q=pulses[i];q.t+=.02;const[px,py]=toScreen(q.x,q.y);cx.strokeStyle=`rgba(95,212,176,${1-q.t})`;cx.lineWidth=2;cx.beginPath();cx.arc(px,py,(10+q.t*50)*cam.z,0,7);cx.stroke();if(q.t>=1)pulses.splice(i,1)}}
 function frame(){requestAnimationFrame(frame);try{draw()}catch(e){oops(e)}}
 hud();requestAnimationFrame(frame);
+setTimeout(()=>{try{catchUp()}catch(e){oops(e)}},400);
 if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 if(!S.welcomed){S.welcomed=1;save();setTimeout(()=>toast('Tap a ? world inside the green ring to launch a probe'),700)}
 </script></body></html>
